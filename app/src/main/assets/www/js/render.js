@@ -109,6 +109,11 @@ function drawTileRange(lv, ctx, c0, c1, ox) {
           ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x, y + T - 6, T, 6);
           if (hash2(c, row + 9) < 0.5 && (lv.cfg.theme === 'ruins' || lv.cfg.theme === 'isles')) { ctx.fillStyle = '#2f5d28'; ctx.fillRect(x + hash2(c, 3) * 40, y + T - 2, 3, 12 + hash2(c, 4) * 22); }
         }
+      } else if (v === 3) {
+        // wooden ladder
+        ctx.fillStyle = '#3a2614'; ctx.fillRect(x + 12, y, 5, T); ctx.fillRect(x + T - 17, y, 5, T);
+        ctx.fillStyle = '#6a4a2a'; ctx.fillRect(x + 13, y, 2, T); ctx.fillRect(x + T - 16, y, 2, T);
+        for (let k = 0; k < 3; k++) { const ry = y + 8 + k * 18; ctx.fillStyle = '#2a1a0c'; ctx.fillRect(x + 12, ry + 2, T - 24, 5); ctx.fillStyle = '#7a5530'; ctx.fillRect(x + 12, ry, T - 24, 4); }
       } else if (v === 2) {
         const by = y + T;
         ctx.fillStyle = '#2a2530'; ctx.fillRect(x, by - 8, T, 8);
@@ -342,24 +347,27 @@ function drawBossFx(e) {
 
 // ================================================================ player
 function playerFrame(p) {
-  if (p.dead) return ['die', Math.min(3, Math.floor(p.deadT * 6))];
-  if (p.state === 'mantle') return ['mantle', Math.min(6, Math.floor(p.stateT / 0.42 * 7))];
-  if (p.state === 'roll') return ['roll', Math.min(11, Math.floor(p.stateT / 0.5 * 12))];
-  if (p.hurtT > 0) return ['hurt', Math.min(3, Math.floor((0.3 - p.hurtT) / 0.3 * 4))];
-  if (p.crouch) return ['roll', 0];
+  if (p.dead) return ['die', Math.min(6, Math.floor(p.deadT * 7))];
+  if (p.state === 'mantle') return ['mantle', Math.min(11, Math.floor(p.stateT / 0.55 * 12))];
+  if (p.state === 'roll') return ['roll', Math.min(10, Math.floor(p.stateT / 0.5 * 11))];
+  if (p.state === 'ladder') return ['ladder', Math.floor(p.climbT * 13) % 15];
+  if (p.crouch) return ['crouch', Math.floor(p.animT * 6) % 6];
   if (!p.onGround) {
-    if (p.vy < -450) return ['jump', 4 + (Math.floor(p.animT * 12) % 2)];
-    if (p.vy < -100) return ['jump', 7];
-    if (p.vy < 200) return ['jump', 9 + (Math.floor(p.animT * 8) % 3)];
-    return ['jump', 13 + (Math.floor(p.animT * 8) % 2)];
+    if (p.vy < -500) return ['jump', 1 + (Math.floor(p.animT * 10) % 2)];
+    if (p.vy < -120) return ['jump', 3 + (Math.floor(p.animT * 10) % 2)];
+    if (p.vy < 250) return ['jump', 5];
+    return ['jump', 6];
   }
-  if (p.landT > 0 && Math.abs(p.vx) < 60) return ['jump', 17];
-  if (Math.abs(p.vx) > 40) return ['run', Math.floor(p.animT * 26 * clamp(Math.abs(p.vx) / 285, 0.45, 1.1)) % 20];
-  return ['idle', [1, 2, 3, 2][Math.floor(p.animT * 3.2) % 4]];
+  if (p.landT > 0 && Math.abs(p.vx) < 60) return ['jump', 0];
+  const sp = Math.abs(p.vx);
+  if (sp > 175) return ['run', Math.floor(p.animT * 22 * clamp(sp / 285, 0.6, 1.1)) % 16];
+  if (sp > 30) return ['walk', Math.floor(p.animT * 20 * clamp(sp / 140, 0.6, 1.3)) % 21];
+  return ['idle', [0, 1, 2, 3, 2, 1][Math.floor(p.animT * 4) % 6]];
 }
 const holdsGun = p => !p.dead && p.state === 'normal' && p.hurtT <= 0 && p.meleeT <= 0;
+const aiming = p => holdsGun(p) && (p.gunT > 0 || input.shootHeld() || p.crouch);
 function drawLaser(p) {
-  if (!settings.laser || !holdsGun(p)) return;
+  if (!settings.laser || !holdsGun(p) || !(aiming(p) || !p.onGround)) return;
   const m = muzzle(p), ca = Math.cos(p.aimA), sa = Math.sin(p.aimA);
   let L2 = 0; const lv = G.lv;
   outer: for (; L2 < 720; L2 += 8) {
@@ -374,46 +382,78 @@ function drawLaser(p) {
   ctx.fillStyle = 'rgba(255,60,60,0.9)'; ctx.beginPath(); ctx.arc(x1, y1, 2.5, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
+const PK = 0.5; // hero sprites are stored at 2x
+function heroFrame(anim, f, clipY0, clipY1) {
+  const s = SPR[anim], im = costumeImg(settings.costume, anim);
+  if (!imgReady(im)) return false;
+  f = Math.max(0, Math.min(s.n - 1, f));
+  if (clipY0 === undefined) { ctx.drawImage(im, f * s.fw, 0, s.fw, s.fh, -s.ax * PK, -(s.fh - 2) * PK, s.fw * PK, s.fh * PK); return true; }
+  // vertical slice (in game units above the feet): clipY0 > clipY1 (e.g. 200..55)
+  const sy0 = (s.fh - 2) - clipY0 / PK, sy1 = (s.fh - 2) - clipY1 / PK;
+  const a = Math.max(0, sy0), b = Math.min(s.fh, sy1);
+  if (b <= a) return true;
+  ctx.drawImage(im, f * s.fw, a, s.fw, b - a, -s.ax * PK, -(s.fh - 2 - a) * PK, s.fw * PK, (b - a) * PK);
+  return true;
+}
+function drawGunOverlay(p) {
+  if (p.weapon === 'pistol') return; // she already holds a pistol in these poses
+  const W = WEAPONS[p.weapon], gi = IMG[W.img];
+  if (!imgReady(gi)) return;
+  const m = muzzle(p), t = aimTilt(p);
+  const gw = gi.width * W.size, gh = gi.height * W.size;
+  ctx.save();
+  ctx.translate(m.x - G.cam, m.y);
+  ctx.scale(p.dir, 1); ctx.rotate(t);
+  ctx.drawImage(gi, -gw + 4 - p.recoil * 4, -gh * 0.42, gw, gh);
+  ctx.restore();
+}
 function drawPlayer() {
   const p = G.player;
   if (p.inv > 0 && !p.dead && Math.floor(G.t * 20) % 2 === 0) return;
-  const [anim, f] = playerFrame(p);
-  const s = SPR[anim], im = costumeImg(settings.costume, anim);
-  if (!imgReady(im)) return;
-  const k = 0.54;
+  let [anim, f] = playerFrame(p);
   const x = Math.round(p.x - G.cam), y = Math.round(p.y) + 1;
   ctx.save();
   if (p.inShadow) ctx.globalAlpha = p.crouch ? 0.55 : 0.8;
   ctx.translate(x, y);
-  if (p.onGround) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(0, 0, 20, 5, 0, 0, Math.PI * 2); ctx.fill(); }
+  if (p.onGround && p.state !== 'ladder') { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(0, 0, 22, 5, 0, 0, Math.PI * 2); ctx.fill(); }
+  if (!p.inShadow && !p.dead) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.22; ctx.drawImage(GLOW_BLUE, -48, -118, 96, 120); ctx.restore(); }
   ctx.save();
   if (p.dir < 0) ctx.scale(-1, 1);
-  ctx.drawImage(im, f * s.fw, 0, s.fw, s.fh, -s.ax * k, -(s.fh - 2) * k, s.fw * k, s.fh * k);
-  if (p.slowT > 0) { ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = 'rgba(120,200,255,0.35)'; ctx.fillRect(-60, -110, 120, 110); }
+  if (p.hurtT > 0) ctx.rotate(-0.12);
+  if (!p.inShadow) ctx.filter = 'drop-shadow(0 0 1.5px rgba(190,200,255,0.85))';
+  const aimNow = aiming(p) && !p.crouch;
+  const tilt = aimTilt(p);
+  if (aimNow && p.onGround) {
+    // legs from the locomotion frame, upper body from the aiming pose
+    const WAIST = 52;
+    if (anim === 'idle') { anim = 'aim'; f = Math.floor(G.t * 5) % 4; }
+    if (anim !== 'aim') heroFrame(anim, f, WAIST + 2, -4); else heroFrame('aim', f, WAIST + 2, -4);
+    ctx.save(); ctx.translate(6, -WAIST - 18); ctx.rotate(tilt * 0.85); ctx.translate(-6, WAIST + 18);
+    heroFrame('aim', Math.floor(G.t * 5) % 4, 130, WAIST - 2);
+    ctx.restore();
+  } else if (aimNow && !p.onGround) {
+    ctx.save(); ctx.translate(8, -74); ctx.rotate(tilt * 0.7); ctx.translate(-8, 74);
+    heroFrame(anim, f); ctx.restore();
+  } else if (p.crouch && Math.abs(tilt) > 0.05) {
+    ctx.save(); ctx.translate(10, -40); ctx.rotate(tilt * 0.8); ctx.translate(-10, 40);
+    heroFrame(anim, f, 120, 28); ctx.restore();
+    heroFrame(anim, f, 30, -4);
+  } else heroFrame(anim, f);
+  if (p.hurtT > 0) { ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = 'rgba(255,40,40,0.35)'; ctx.fillRect(-60, -120, 120, 125); }
+  if (p.slowT > 0) { ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = 'rgba(120,200,255,0.35)'; ctx.fillRect(-60, -120, 120, 125); }
   ctx.restore();
-  // gun arm
-  if (holdsGun(p)) {
-    const sh = shoulder(p), W = WEAPONS[p.weapon], gi = IMG[W.img];
-    ctx.translate(sh.x - p.x, sh.y - p.y + 1);
-    ctx.rotate(p.aimA);
-    if (Math.cos(p.aimA) < 0) ctx.scale(1, -1);
-    const arm = 16 - p.recoil * 5;
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = '#2a1414'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(arm, 2); ctx.stroke();
-    ctx.strokeStyle = '#d99b7c'; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(arm, 2); ctx.stroke();
-    if (imgReady(gi)) { const gw = gi.width * W.size, gh = gi.height * W.size; ctx.drawImage(gi, arm - gw * W.grip, -gh * 0.42, gw, gh); }
-    ctx.fillStyle = '#2a1a1a'; ctx.beginPath(); ctx.arc(arm, 2, 3.5, 0, Math.PI * 2); ctx.fill();
-  } else if (p.meleeT > 0) {
+  if (p.meleeT > 0) {
     const kn = IMG.i_knife, prog = 1 - p.meleeT / 0.28;
-    ctx.translate(p.dir * 6, p.crouch ? -40 : -62);
+    ctx.translate(p.dir * 10, p.crouch ? -40 : -64);
     ctx.scale(p.dir, 1);
     ctx.rotate(-1.2 + prog * 2.2);
-    if (imgReady(kn)) ctx.drawImage(kn, 8, -7, kn.width * 0.22, kn.height * 0.22);
+    if (imgReady(kn)) ctx.drawImage(kn, 8, -7, kn.width * 0.24, kn.height * 0.24);
     ctx.rotate(1.2 - prog * 2.2);
     const sl = IMG.i_slash;
     if (prog > 0.25 && prog < 0.85 && imgReady(sl)) { ctx.globalAlpha = 1 - Math.abs(prog - 0.55) * 2.5; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(sl, 14, -30, 70, 52); }
   }
   ctx.restore();
+  if ((aiming(p) || (!p.onGround && holdsGun(p))) && p.state === 'normal') drawGunOverlay(p);
 }
 
 // ================================================================ projectiles & fx

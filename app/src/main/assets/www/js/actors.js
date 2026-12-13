@@ -133,7 +133,7 @@ function hurtPlayer(dmg, dir) {
   if (p.dead || p.inv > 0 || p.state === 'roll' || p.state === 'mantle') return;
   dmg = Math.round(dmg * [0.6, 1, 1.4][settings.difficulty]);
   if (!settings.infHealth) p.hp -= dmg;
-  p.inv = 1.0; p.hurtT = 0.3; p.meleeT = 0;
+  p.inv = 1.0; p.hurtT = 0.3; p.meleeT = 0; if (p.state === 'ladder') p.state = 'normal';
   p.vx = dir * 240; p.vy = Math.min(p.vy, -280); p.state = 'normal'; p.crouch = false;
   G.shake = Math.max(G.shake, 8); G.hurtFlash = 0.4; vibrate(70); Audio.sfx('hurt');
   bleed(p.x, p.y - 55, 10, '#b00d1a', dir);
@@ -163,6 +163,25 @@ function canStand(p) {
   for (let c = Math.floor(b.l / T); c <= Math.floor((b.r - 0.01) / T); c++) if (isSolid(G.lv, c, row)) return false;
   return true;
 }
+function updateLadder(p, dt, mx, ay) {
+  const lv = G.lv, cx = p.ladderC * T + T / 2;
+  p.x = lerp(p.x, cx + p.dir * 10, 0.35);
+  p.vy = ay * 165; p.vx = 0;
+  if (ay) p.climbT += dt;
+  p.y += p.vy * dt;
+  const rowFeet = Math.floor((p.y - 2) / T);
+  // reached the top: step onto the solid side
+  if (ay < 0 && !isLadder(lv, p.ladderC, rowFeet) && !isLadder(lv, p.ladderC, Math.floor((p.y - 30) / T))) {
+    const topRow = rowFeet + 1, side = isSolid(lv, p.ladderC + 1, topRow) ? 1 : isSolid(lv, p.ladderC - 1, topRow) ? -1 : p.dir;
+    p.y = topRow * T; p.x = cx + side * (T / 2 + p.w / 2 + 2); p.dir = side; p.state = 'normal'; p.vy = 0; p.onGround = true; return;
+  }
+  // bottom
+  if (ay > 0 && solidAt(lv, p.x, p.y + 2)) { p.y = Math.floor((p.y + 2) / T) * T; p.state = 'normal'; p.onGround = true; return; }
+  if (!isLadder(lv, p.ladderC, rowFeet) && !isLadder(lv, p.ladderC, Math.floor((p.y - 40) / T))) { p.state = 'normal'; return; }
+  if (input.jumpPressed()) { p.state = 'normal'; p.vy = -520; p.vx = (mx || p.dir) * 200; if (mx) p.dir = mx; Audio.sfx('jump'); return; }
+  if (mx) p.dir = mx;
+  if (ay && (p.climbT % 0.36) < dt) Audio.sfx('step');
+}
 function tryMantle(p, dir) {
   const lv = G.lv;
   const wc = dir > 0 ? Math.floor((p.x + p.w / 2 + 2) / T) : Math.floor((p.x - p.w / 2 - 2) / T);
@@ -181,13 +200,22 @@ function tryMantle(p, dir) {
   return false;
 }
 function shoulder(p) {
-  if (p.crouch) return { x: p.x + p.dir * 9, y: p.y - 42 };
-  return { x: p.x + p.dir * 3, y: p.y - 64 };
+  if (p.crouch) return { x: p.x + p.dir * 10, y: p.y - 40 };
+  if (!p.onGround) return { x: p.x + p.dir * 8, y: p.y - 74 };
+  return { x: p.x + p.dir * 8, y: p.y - 78 };
+}
+// gun muzzle of the current pose; the upper body tilts toward the aim angle
+function aimTilt(p) {
+  const a0 = p.dir > 0 ? 0 : Math.PI;
+  let d = p.aimA - a0; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+  return clamp(d * p.dir, -1.2, 1.2);
 }
 function muzzle(p) {
-  const s = shoulder(p), W = WEAPONS[p.weapon], im = IMG[W.img];
-  const len = 16 + (imgReady(im) ? im.width * W.size * (1 - W.grip) : 20);
-  return { x: s.x + Math.cos(p.aimA) * len, y: s.y + Math.sin(p.aimA) * len, s };
+  const s = shoulder(p);
+  const len = p.crouch ? 40 : 42, drop = p.crouch ? 4 : 2;
+  const t = aimTilt(p);
+  const ox = Math.cos(t) * len - Math.sin(t) * drop, oy = Math.sin(t) * len + Math.cos(t) * drop;
+  return { x: s.x + p.dir * ox, y: s.y + oy, s };
 }
 function inShadow(x) { for (const s of G.lv.shadows) if (x > s.x0 && x < s.x1) return true; return false; }
 
@@ -210,9 +238,21 @@ function updatePlayer(dt) {
   if (input.jumpPressed()) p.jumpBuf = 0.14; else p.jumpBuf -= dt;
   p.inShadow = inShadow(p.x);
 
+  if (p.state === 'ladder') { updateLadder(p, dt, mx, ay); return; }
+  // grab a ladder
+  if (ay !== 0 && p.state === 'normal' && p.hurtT <= 0) {
+    const lc = Math.floor(p.x / T);
+    const rowFeet = Math.floor((p.y - 2) / T), rowBelow = Math.floor((p.y + 4) / T);
+    if ((ay < 0 && (isLadder(lv, lc, rowFeet) || isLadder(lv, lc, Math.floor((p.y - 40) / T)))) || (ay > 0 && p.onGround && isLadder(lv, lc, rowBelow))) {
+      p.state = 'ladder'; p.ladderC = lc; p.crouch = false; p.h = 84; p.vx = 0; p.vy = 0; p.climbT = 0;
+      if (ay > 0) p.y += 6;
+      return;
+    }
+  }
+
   if (p.state === 'mantle') {
     p.stateT += dt;
-    const D = 0.42, k = clamp(p.stateT / D, 0, 1), a = p.mantleFrom, b = p.mantleTo;
+    const D = 0.55, k = clamp(p.stateT / D, 0, 1), a = p.mantleFrom, b = p.mantleTo;
     if (k < 0.6) { const q = k / 0.6; p.x = a.x + (b.x - a.x) * 0.25 * q; p.y = lerp(a.y, b.y, 1 - (1 - q) * (1 - q)); }
     else { const q = (k - 0.6) / 0.4; p.x = lerp(a.x + (b.x - a.x) * 0.25, b.x, q); p.y = b.y; }
     if (k >= 1) { p.state = 'normal'; p.vy = 0; p.vx = p.dir * 60; p.onGround = true; }
@@ -229,7 +269,8 @@ function updatePlayer(dt) {
     p.vx = p.dir * 480 * (1 - p.stateT / 0.5 * 0.35);
     if (p.stateT > 0.5) { if (canStand(p)) { p.state = 'normal'; p.h = 84; } else { p.state = 'normal'; p.crouch = true; p.h = 54; } }
   } else {
-    const speedMul = (p.slowT > 0 ? 0.55 : 1) * (p.crouch ? 0.38 : 1);
+    p.walking = input.walking();
+    const speedMul = (p.slowT > 0 ? 0.55 : 1) * (p.crouch ? 0.38 : 1) * (p.walking ? 0.5 : 1);
     const accel = p.onGround ? 2600 : 1600, maxV = 285 * speedMul;
     if (mx && p.hurtT <= 0) { p.vx += mx * accel * dt; p.dir = mx; }
     if (!mx || Math.abs(p.vx) > maxV) { const fr = p.onGround ? 2400 : 500; const over = Math.abs(p.vx) - (mx ? maxV : 0); p.vx -= sign(p.vx) * Math.min(Math.max(0, over), fr * dt); }
@@ -272,7 +313,7 @@ function updatePlayer(dt) {
     showMsg(L('weapons')[p.weapon], 0.9);
   }
   const W = WEAPONS[p.weapon];
-  const canAct = p.state !== 'roll' && p.hurtT <= 0;
+  const canAct = p.state === 'normal' && p.hurtT <= 0;
   if (input.shootHeld() && p.fireCd <= 0 && canAct && p.meleeT <= 0) {
     if (p.weapon !== 'pistol' && p.ammo[p.weapon] <= 0 && !settings.infAmmo) { p.weapon = 'pistol'; Audio.sfx('empty'); }
     else {
@@ -341,7 +382,7 @@ function canSee(e) {
   const eye = enemyEye(e);
   const dx = p.x - eye.x, dy = (p.y - p.h * 0.6) - eye.y;
   let range = e.d.vision || (e.alert ? 520 : 380);
-  if (p.crouch) range *= 0.6;
+  if (p.crouch) range *= 0.6; else if (p.walking) range *= 0.8;
   if (p.inShadow) range *= p.crouch ? 0.3 : 0.55;
   if (Math.abs(dx) > range || Math.abs(dy) > 170) return false;
   if (Math.abs(dx) > 50 && sign(dx) !== e.dir && !e.alert) return false;

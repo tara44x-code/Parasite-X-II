@@ -155,6 +155,7 @@ function genLevel(n) {
       for (let i = 0; i < 2; i++) ground(c + i, h);
       h = Math.min(h + 3, 7); len = 7;
       for (let i = 2; i < len + 2; i++) ground(c + i, h);
+      if (r() < 0.75) { const lc = c + 1, hb = lv.heights[lc]; for (let row = ROWS - h; row < ROWS - hb; row++) set(lc, row, 3); }
       lv.pickups.push({ type: 'crystal', x: (c + 4) * T, y: topY(h) - 50 });
       if (r() < 0.7 * rate) addEnemy(pick(SNIPERS.filter(s => cfg.pool[s])) || 'merc', (c + 7) * T, topY(h));
       len += 2;
@@ -177,6 +178,7 @@ function genLevel(n) {
       for (let i = 0; i < len; i++) ground(c + i, h);
       const ph = Math.min(h + 3, 7);
       for (let i = 2; i < 7; i++) set(c + i, ROWS - ph, 1);
+      for (let row = ROWS - ph; row < ROWS - h; row++) set(c + 1, row, 3);
       const loot = r();
       lv.pickups.push({ type: loot < 0.22 ? 'w_rifle' : loot < 0.4 ? 'w_smg' : loot < 0.52 ? 'w_magnum' : loot < 0.68 ? 'grenade' : loot < 0.8 ? 'medkit' : loot < 0.86 ? 'potion_blue' : 'ammo', x: (c + 3) * T, y: (ROWS - ph) * T - 50 });
       const sn = SNIPERS.filter(s => cfg.pool[s]);
@@ -219,6 +221,7 @@ function tileAt(lv, c, row) {
   return lv.solid[row * lv.cols + c];
 }
 const isSolid = (lv, c, row) => tileAt(lv, c, row) === 1;
+const isLadder = (lv, c, row) => c >= 0 && c < lv.cols && row >= 0 && row < ROWS && lv.solid[row * lv.cols + c] === 3;
 const solidAt = (lv, x, y) => isSolid(lv, Math.floor(x / T), Math.floor(y / T));
 function box(e) { return { l: e.x - e.w / 2, r: e.x + e.w / 2, t: e.y - e.h, b: e.y }; }
 function moveX(lv, e, dx) {

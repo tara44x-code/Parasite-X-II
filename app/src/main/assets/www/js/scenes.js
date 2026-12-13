@@ -8,7 +8,8 @@ const G = {
 };
 function setScene(s) {
   G.prevScene = G.scene; G.scene = s; G.sceneT = 0; ui.focus = 0; taps = []; downs = [];
-  if (['title', 'levels', 'exitq', 'costume'].includes(s) || (s === 'options' && G.optionsReturn === 'title')) Audio.start('title');
+  const menu = ['title', 'levels', 'exitq', 'costume', 'victory'].includes(s) || (s === 'options' && G.optionsReturn === 'title');
+  if (menu) Audio.stop(); else titleVideoPlay(false);
   if (s === 'play') Audio.start(G.lv.arena.entered && !G.lv.boss.dead ? 'boss' : LEVELS[G.lv.n - 1].music);
 }
 function showMsg(m, t = 2.2) { G.msg = m; G.msgT = t; }
@@ -69,8 +70,9 @@ function updatePlay(dt) {
 // ================================================================ menus
 let embers = [];
 function drawTitleBg(dim = 0) {
-  drawCover(IMG.title);
-  if (embers.length < 40) embers.push({ x: rnd(0, VW), y: VH + 10, vx: rnd(-20, 30), vy: rnd(-60, -25), s: rnd(2, 5), r: Math.random() < 0.5 });
+  titleVideoPlay(true);
+  if (videoReady()) drawCover(titleVideo); else drawCover(IMG.title);
+  if (embers.length < 18) embers.push({ x: rnd(0, VW), y: VH + 10, vx: rnd(-20, 30), vy: rnd(-60, -25), s: rnd(2, 5), r: Math.random() < 0.5 });
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   for (const e of embers) { e.x += e.vx / 60 + Math.sin(G.t + e.y * 0.02) * 0.3; e.y += e.vy / 60; ctx.fillStyle = e.r ? 'rgba(255,60,70,0.7)' : 'rgba(255,170,90,0.6)'; ctx.fillRect(e.x, e.y, e.s, e.s); }
   ctx.restore();
@@ -89,7 +91,7 @@ function drawTitle() {
   for (const [id, label, act] of items) { uiButton(id, label, x, VH - h - 26, w, h, act, { size: 20 }); x += w + gap; }
   uiUpdate(); uiDraw(G.t);
   if (progress.best > 0) text(L('best') + ': ' + progress.best, VW - 24, 26, 15, '#d8c8e0', 'right', { stroke: '#000', strokeW: 3 });
-  text('v2.0', 14, VH - 14, 11, 'rgba(255,255,255,0.45)', 'left', { font: fontEN(11, false) });
+  text('v2.1', 14, VH - 14, 11, 'rgba(255,255,255,0.45)', 'left', { font: fontEN(11, false) });
 }
 function drawLevels() {
   drawTitleBg(0.75);
@@ -154,9 +156,9 @@ function drawCostume() {
   ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.ellipse(cx, fy, 90, 14, 0, 0, Math.PI * 2); ctx.fill();
   const showRun = Math.floor(G.t / 2.5) % 2 === 1;
   const anim = showRun ? 'run' : 'idle', s = SPR[anim], im = costumeImg(c, anim);
-  const f = showRun ? Math.floor(G.t * 24) % 20 : [1, 2, 3, 2][Math.floor(G.t * 3.2) % 4];
-  const k = 1.4;
-  if (imgReady(im)) ctx.drawImage(im, f * s.fw, 0, s.fw, s.fh, cx - s.ax * k, fy - (s.fh - 2) * k, s.fw * k, s.fh * k);
+  const f = showRun ? Math.floor(G.t * 22) % 16 : [0, 1, 2, 3, 2, 1][Math.floor(G.t * 4) % 6];
+  const k = 1.15;
+  if (imgReady(im)) ctx.drawImage(im, (f % s.n) * s.fw, 0, s.fw, s.fh, cx - s.ax * k, fy - (s.fh - 2) * k, s.fw * k, s.fh * k);
   text(L('costumes')[c], cx, VH - 118, 26, '#ffd8de', 'center', { stroke: '#000', strokeW: 5 });
   text((c + 1) + ' / 10', cx, VH - 90, 14, '#bbb', 'center', { font: fontEN(14) });
   uiReset();

@@ -64,7 +64,7 @@ const STR = {
     life: 'Extra life!', exitq: 'Exit the game?', yes: 'YES', no: 'NO', kills: 'Kills', time: 'Time',
     silent: 'SILENT KILL', thanks: 'Thanks for playing', credits: 'All five levels cleared',
     help: 'Stay out of their sight. Crouch, sneak behind soldiers and use the knife for silent kills.',
-    keys: 'A D move · W/S aim · S crouch · Space jump · J shoot · K roll · L grenade · F knife · Q weapon · Esc pause',
+    keys: 'A D move · W up/ladder · S crouch · Space jump · J shoot · K roll · L grenade · F knife · Q weapon · Esc pause',
     names: ['Moonlit Ruins', 'Crystal Isles', 'Lava Caves', 'Volcano Fortress', 'Parasite Keep'],
     weapons: { pistol: 'Pistol', smg: 'SMG', rifle: 'Assault rifle', magnum: 'Magnum' },
     costumes: ['Tactical Black', 'Crimson', 'White Gold', 'Police Blue', 'Maid', 'Camo', 'Nurse White', 'Black Lace', 'Witch Purple', 'Qipao Red'],
@@ -83,7 +83,7 @@ const STR = {
     life: 'حياة إضافية!', exitq: 'الخروج من اللعبة؟', yes: 'نعم', no: 'لا', kills: 'القتلى', time: 'الوقت',
     silent: 'قتل صامت', thanks: 'شكراً للعب', credits: 'أنهيت المراحل الخمس',
     help: 'ابتعد عن أنظارهم. انخفض وتسلل خلف الجنود واستخدم السكين للقتل الصامت.',
-    keys: 'A D move · W/S aim · S crouch · Space jump · J shoot · K roll · L grenade · F knife · Q weapon · Esc pause',
+    keys: 'A D move · W up/ladder · S crouch · Space jump · J shoot · K roll · L grenade · F knife · Q weapon · Esc pause',
     names: ['أطلال القمر', 'جزر الكريستال', 'كهوف الحمم', 'قلعة البركان', 'قلعة الطفيلي'],
     weapons: { pistol: 'مسدس', smg: 'رشاش صغير', rifle: 'بندقية هجومية', magnum: 'ماغنوم' },
     costumes: ['أسود تكتيكي', 'أحمر قرمزي', 'أبيض ذهبي', 'شرطة زرقاء', 'خادمة', 'تمويه عسكري', 'أبيض ممرضة', 'دانتيل أسود', 'ساحرة بنفسجي', 'تشيباو أحمر'],
@@ -114,9 +114,10 @@ function roundRect(x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 function drawCover(img, alpha = 1) {
-  if (!img || !img.width) return;
-  const s = Math.max(VW / img.width, VH / img.height);
-  const w = img.width * s, h = img.height * s;
+  const iw = img && (img.videoWidth || img.naturalWidth || img.width), ih = img && (img.videoHeight || img.naturalHeight || img.height);
+  if (!iw || !ih) return;
+  const s = Math.max(VW / iw, VH / ih);
+  const w = iw * s, h = ih * s;
   ctx.globalAlpha = alpha; ctx.drawImage(img, (VW - w) / 2, (VH - h) / 2, w, h); ctx.globalAlpha = 1;
 }
 function radial(c0, c1) {
@@ -132,15 +133,7 @@ const GLOW_GREEN = radial('rgba(180,255,120,0.8)', 'rgba(80,200,40,0.3)');
 const GLOW_PURPLE = radial('rgba(220,150,255,0.85)', 'rgba(150,60,255,0.3)');
 
 // ================================================================ assets
-const SPR = {
-  run: { fw: 174, fh: 183, n: 20, ax: 98.1 },
-  roll: { fw: 190, fh: 146, n: 12, ax: 82.5 },
-  mantle: { fw: 170, fh: 174, n: 7, ax: 88.3 },
-  jump: { fw: 156, fh: 182, n: 20, ax: 81.6 },
-  idle: { fw: 69, fh: 190, n: 4, ax: 33.7 },
-  hurt: { fw: 90, fh: 174, n: 4, ax: 37.8 },
-  die: { fw: 115, fh: 93, n: 4, ax: 55.9 }
-};
+const SPR = {"walk": {"fw": 128, "fh": 203, "n": 21, "ax": 63.0}, "run": {"fw": 149, "fh": 190, "n": 16, "ax": 82.3}, "ladder": {"fw": 104, "fh": 180, "n": 15, "ax": 53.1}, "idle": {"fw": 63, "fh": 203, "n": 4, "ax": 34.8}, "mantle": {"fw": 162, "fh": 203, "n": 12, "ax": 87.0}, "crouch": {"fw": 172, "fh": 164, "n": 6, "ax": 73.2}, "aim": {"fw": 143, "fh": 203, "n": 4, "ax": 46.1}, "jump": {"fw": 197, "fh": 221, "n": 7, "ax": 88.0}, "roll": {"fw": 189, "fh": 169, "n": 11, "ax": 92.7}, "die": {"fw": 181, "fh": 167, "n": 7, "ax": 92.7}};
 const ENEMY_META = {"s0":[89,200,0.989,0.5],"s1":[83,200,0.988,0.345],"s2":[112,200,0.991,0.6],"s3":[73,200,0.986,0.485],"s4":[101,200,0.99,0.48],"s5":[89,200,0.989,0.505],"s6":[103,200,0.99,0.635],"s7":[89,200,0.989,0.685],"s8":[104,200,0.99,0.71],"s9":[80,200,0.08,0.06],"s10":[88,200,0.989,0.54],"s11":[89,200,0.989,0.455],"s12":[87,200,0.989,0.655],"s13":[79,200,0.987,0.525],"s14":[97,200,0.99,0.51],"s15":[86,200,0.988,0.46],"s16":[100,200,0.99,0.315],"s17":[81,200,0.988,0.405],"s18":[78,200,0.987,0.455],"s19":[76,200,0.987,0.65],"m0":[135,300,0.993,0.263],"m1":[119,220,0.966,0.25],"m2":[108,220,0.991,0.559],"m3":[111,220,0.991,0.4],"m4":[108,220,0.991,0.35],"m5":[134,220,0.993,0.536],"m6":[246,395,0.951,0.248],"m7":[207,333,0.995,0.459],"m8":[163,317,0.994,0.438],"m9":[94,220,0.968,0.395],"m10":[140,360,0.986,0.503],"m11":[116,220,0.853,0.623],"m12":[92,220,0.989,0.664],"m13":[87,220,0.989,0.664],"m14":[106,220,0.991,0.691],"m15":[106,220,0.915,0.714],"m16":[104,220,0.99,0.664],"m17":[104,220,0.942,0.368],"m18":[85,220,0.988,0.409],"m19":[86,220,0.988,0.532]};
 const ITEMS = ['potion_red', 'potion_blue', 'grenade', 'medkit', 'key', 'coin', 'crystal', 'pistol', 'pistol2', 'rifle', 'smg', 'knife', 'slash', 'streak', 'dust', 'cloud', 'spark'];
 const BGS = ['bg_ruins', 'bg_island', 'bg_cave', 'bg_volcano'];
@@ -160,8 +153,20 @@ function loadImg(key, src, cb) {
 for (const k of ITEMS) loadImg('i_' + k, 'items/' + k + '.png');
 for (const k of BGS) loadImg(k, k + '.jpg');
 loadImg('title', 'title.jpg');
+const titleVideo = document.getElementById('tv');
+function titleVideoPlay(on) {
+  if (!titleVideo) return;
+  try {
+    if (on) {
+      titleVideo.volume = clamp(settings.music, 0, 1);
+      titleVideo.muted = !Audio.unlocked() || settings.music <= 0;
+      if (titleVideo.paused) { const pr = titleVideo.play(); if (pr && pr.catch) pr.catch(() => { titleVideo.muted = true; titleVideo.play().catch(() => {}); }); }
+    } else if (!titleVideo.paused) titleVideo.pause();
+  } catch (e) { /* ignore */ }
+}
+const videoReady = () => titleVideo && titleVideo.readyState >= 2 && titleVideo.videoWidth > 0;
 for (const k in ENEMY_META) loadImg('e_' + k, 'enemies/' + k + '.webp');
-function costumeImg(c, anim) { return loadImg('c' + c + '_' + anim, 'costumes/c' + c + '_' + anim + '.webp'); }
+function costumeImg(c, anim) { return loadImg('c' + c + '_' + anim, 'hero/c' + c + '_' + anim + '.webp'); }
 function loadCostume(c) { for (const a in SPR) costumeImg(c, a); }
 loadCostume(settings.costume);
 const imgReady = im => im && im.complete && im.naturalWidth > 0;
@@ -171,7 +176,9 @@ const Audio = (function () {
   let ac = null, master, comp, musicG, baseG, combatG, sfxG, revIn, noiseBuf, distCurve, timer = null;
   let track = null, tr = null, nextT = 0, step = 0, intensity = 0, targetInt = 0;
   const last = {};
+  let unlockedFlag = false;
   function init() {
+    unlockedFlag = true;
     if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
@@ -196,7 +203,7 @@ const Audio = (function () {
     applyVolumes();
     if (track) start(track, true);
   }
-  function applyVolumes() { if (!ac) return; musicG.gain.value = settings.music * 0.5; sfxG.gain.value = settings.sfx; revIn.gain.value = 0.22 * settings.sfx; }
+  function applyVolumes() { if (typeof titleVideo !== 'undefined' && titleVideo) { titleVideo.volume = clamp(settings.music, 0, 1); titleVideo.muted = settings.music <= 0 || !unlockedFlag; } if (!ac) return; musicG.gain.value = settings.music * 0.5; sfxG.gain.value = settings.sfx; revIn.gain.value = 0.22 * settings.sfx; }
   const N = n => 440 * Math.pow(2, (n - 69) / 12);
   function env(g, t, a, peak, dur, end = 0.0001) {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(end, t + dur);
@@ -358,7 +365,8 @@ const Audio = (function () {
     }
     try { const o = out(pan, WET[name] || 0.12); o.gain.value = vol; SFX[name](o); } catch (e) { /* ignore */ }
   }
-  return { init, sfx, start, setIntensity, applyVolumes, suspend, resume };
+  function stop() { track = null; tr = null; }
+  return { init, sfx, start, stop, setIntensity, applyVolumes, suspend, resume, unlocked: () => unlockedFlag };
 })();
 
 function vibrate(ms) {
@@ -442,6 +450,8 @@ const input = {
     if (keys.ArrowRight || keys.KeyD) v += 1;
     if (!v && Math.abs(touch.jx) > 0.28) v = sign(touch.jx);
     return v;
+  },
+  walking() { return touch.joyId !== null && Math.abs(touch.jx) > 0.28 && Math.abs(touch.jx) < 0.72 || keys.AltLeft;
   },
   aimY() { // -1 up, +1 down
     let v = 0;
