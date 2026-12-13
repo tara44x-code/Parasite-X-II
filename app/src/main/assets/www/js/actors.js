@@ -3,10 +3,10 @@
 
 // ================================================================ weapons
 const WEAPONS = {
-  pistol: { img: 'i_pistol', rate: 0.24, dmg: 1, speed: 1100, spread: 0.02, sfx: 'pistol', size: 0.22, shake: 2, noise: 330, grip: 0.25 },
-  smg: { img: 'i_smg', rate: 0.075, dmg: 0.7, speed: 1150, spread: 0.085, sfx: 'smg', size: 0.16, shake: 1.5, noise: 420, max: 300, give: 120, grip: 0.4 },
-  rifle: { img: 'i_rifle', rate: 0.11, dmg: 1.35, speed: 1300, spread: 0.035, sfx: 'rifle', size: 0.125, shake: 2.5, noise: 480, max: 240, give: 90, grip: 0.45 },
-  magnum: { img: 'i_pistol2', rate: 0.55, dmg: 5, speed: 1600, spread: 0, sfx: 'magnum', size: 0.27, shake: 7, noise: 650, max: 48, give: 18, pierce: 3, grip: 0.3 }
+  pistol: { img: 'i_pistol', mag: 12, reload: 1.0, rate: 0.24, dmg: 1, speed: 1100, spread: 0.02, sfx: 'pistol', size: 0.22, shake: 2, noise: 330, grip: 0.25 },
+  smg: { img: 'i_smg', mag: 32, reload: 1.3, rate: 0.075, dmg: 0.7, speed: 1150, spread: 0.085, sfx: 'smg', size: 0.16, shake: 1.5, noise: 420, max: 300, give: 120, grip: 0.4 },
+  rifle: { img: 'i_rifle', mag: 30, reload: 1.5, rate: 0.11, dmg: 1.35, speed: 1300, spread: 0.035, sfx: 'rifle', size: 0.125, shake: 2.5, noise: 480, max: 240, give: 90, grip: 0.45 },
+  magnum: { img: 'i_pistol2', mag: 6, reload: 1.7, rate: 0.55, dmg: 5, speed: 1600, spread: 0, sfx: 'magnum', size: 0.27, shake: 7, noise: 650, max: 48, give: 18, pierce: 3, grip: 0.3 }
 };
 const WEAPON_ORDER = ['pistol', 'smg', 'rifle', 'magnum'];
 
@@ -125,7 +125,8 @@ function makePlayer(x, y) {
     rollCd: 0, fireCd: 0, gunT: 0, recoil: 0, grenades: 3, landT: 0, dead: false, deadT: 0,
     animT: 0, mantleFrom: null, mantleTo: null, respawnX: x, respawnY: y, airT: 0, crouch: false,
     aimA: 0, aimUp: 0, weapon: 'pistol', owned: { pistol: true }, ammo: { smg: 0, rifle: 0, magnum: 0 },
-    meleeT: 0, meleeHit: false, slowT: 0, stepT: 0, inShadow: false, noise: 0
+    meleeT: 0, meleeHit: false, slowT: 0, stepT: 0, inShadow: false, noise: 0,
+    mag: { pistol: 12, smg: 0, rifle: 0, magnum: 0 }, reloadT: 0, idleGunT: 0, pose: { anim: 'idle', f: 0 }, prevPose: null, blendT: 0, prevAy: 0
   };
 }
 function hurtPlayer(dmg, dir) {
@@ -133,7 +134,7 @@ function hurtPlayer(dmg, dir) {
   if (p.dead || p.inv > 0 || p.state === 'roll' || p.state === 'mantle') return;
   dmg = Math.round(dmg * [0.6, 1, 1.4][settings.difficulty]);
   if (!settings.infHealth) p.hp -= dmg;
-  p.inv = 1.0; p.hurtT = 0.3; p.meleeT = 0; if (p.state === 'ladder') p.state = 'normal';
+  p.inv = 1.0; p.hurtT = 0.3; p.meleeT = 0; p.reloadT = 0; if (p.state === 'ladder' || p.state === 'kick') p.state = 'normal';
   p.vx = dir * 240; p.vy = Math.min(p.vy, -280); p.state = 'normal'; p.crouch = false;
   G.shake = Math.max(G.shake, 8); G.hurtFlash = 0.4; vibrate(70); Audio.sfx('hurt');
   bleed(p.x, p.y - 55, 10, '#b00d1a', dir);
@@ -153,7 +154,7 @@ function respawn() {
   const cp = [...G.lv.checkpoints].reverse().find(c => c.active);
   const x = cp ? cp.x : p.respawnX, y = cp ? cp.y : p.respawnY;
   Object.assign(p, { x, y: y - 1, vx: 0, vy: 0, hp: p.maxHp, dead: false, deadT: 0, inv: 2, state: 'normal', hurtT: 0, crouch: false });
-  G.cam = clamp(x - VW * 0.4, 0, G.lv.w - VW);
+  G.cam = clamp(x - VWW() * 0.4, 0, G.lv.w - VWW());
   G.eshots = [];
   for (const e of G.lv.enemies) if (!e.boss) { e.alert = false; e.alertT = 0; e.burstLeft = 0; }
 }
@@ -200,22 +201,56 @@ function tryMantle(p, dir) {
   return false;
 }
 function shoulder(p) {
-  if (p.crouch) return { x: p.x + p.dir * 10, y: p.y - 40 };
-  if (!p.onGround) return { x: p.x + p.dir * 8, y: p.y - 74 };
-  return { x: p.x + p.dir * 8, y: p.y - 78 };
+  if (p.crouch) return { x: p.x + p.dir * 6, y: p.y - 52 };
+  if (!p.onGround) return { x: p.x + p.dir * 6, y: p.y - 66 };
+  return { x: p.x + p.dir * 6, y: p.y - 80 };
 }
-// gun muzzle of the current pose; the upper body tilts toward the aim angle
 function aimTilt(p) {
   const a0 = p.dir > 0 ? 0 : Math.PI;
   let d = p.aimA - a0; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
   return clamp(d * p.dir, -1.2, 1.2);
 }
+// muzzle position taken from the measured gun tip of the current animation frame
 function muzzle(p) {
   const s = shoulder(p);
-  const len = p.crouch ? 40 : 42, drop = p.crouch ? 4 : 2;
+  let anim = p.pose.anim, f = p.pose.f;
+  if (!SPR[anim] || !SPR[anim].tips) { anim = p.crouch ? 'crouch' : !p.onGround ? 'jumpshoot' : 'aim'; f = 0; }
+  const tp = SPR[anim].tips[Math.min(f, SPR[anim].tips.length - 1)];
+  let ox = tp[0], oy = -tp[1];
   const t = aimTilt(p);
-  const ox = Math.cos(t) * len - Math.sin(t) * drop, oy = Math.sin(t) * len + Math.cos(t) * drop;
-  return { x: s.x + p.dir * ox, y: s.y + oy, s };
+  if (Math.abs(t) > 0.05) { // rotate around the shoulder
+    const rx = ox - (s.x - p.x) * p.dir, ry = oy - (s.y - p.y);
+    const c = Math.cos(t * 0.85), si = Math.sin(t * 0.85);
+    ox = (s.x - p.x) * p.dir + rx * c - ry * si; oy = (s.y - p.y) + rx * si + ry * c;
+  }
+  return { x: p.x + p.dir * ox, y: p.y + oy, s };
+}
+// which animation frame the heroine shows (shared by rendering and the muzzle)
+function updatePose(p, dt) {
+  const shooting = p.gunT > 0 || input.shootHeld();
+  let a = 'idle', f = 0;
+  const sp = Math.abs(p.vx);
+  if (p.dead) { a = 'die'; f = Math.min(16, Math.floor(p.deadT * 12)); }
+  else if (p.state === 'mantle') { a = 'mantle'; f = Math.min(9, Math.floor(p.stateT / 0.55 * 10)); }
+  else if (p.state === 'roll') { a = 'roll'; f = Math.min(18, Math.floor(p.stateT / 0.55 * 19)); }
+  else if (p.state === 'slide') { a = 'slide'; f = Math.min(22, Math.floor(p.stateT / 0.75 * 23)); }
+  else if (p.state === 'kick') { a = 'kick'; f = Math.min(14, Math.floor(p.stateT / 0.5 * 15)); }
+  else if (p.state === 'ladder') { a = 'ladder'; f = Math.floor(p.climbT * 11) % SPR.ladder.n; }
+  else if (p.hurtT > 0) { a = 'hurt'; f = Math.min(4, Math.floor((0.3 - p.hurtT) / 0.3 * 5)); }
+  else if (p.crouch) { if (p.reloadT > 0) { a = 'reload'; f = Math.floor((1 - p.reloadT / p.reloadDur) * 29); } else { a = 'crouch'; f = Math.floor(p.animT * 8) % SPR.crouch.n; } }
+  else if (!p.onGround) {
+    if (shooting && p.reloadT <= 0) { a = 'jumpshoot'; f = clamp(Math.floor((p.vy + 800) / 1600 * 13), 0, 13); }
+    else { a = 'jump'; f = p.vy < -500 ? 2 + (Math.floor(p.animT * 12) % 2) : p.vy < -150 ? 4 : p.vy < 150 ? 6 + (Math.floor(p.animT * 8) % 2) : 9 + Math.min(2, Math.floor(p.vy / 300)); }
+  }
+  else if (p.landT > 0 && sp < 60) { a = 'jump'; f = 12 + Math.min(4, Math.floor((0.16 - p.landT) / 0.16 * 5)); }
+  else if (shooting && p.reloadT <= 0 && sp > 40) { a = 'runshoot'; p.cycle = (p.cycle || 0) + dt * 14 * clamp(sp / 285, 0.45, 1.1); f = Math.floor(p.cycle) % SPR.runshoot.n; }
+  else if (shooting && p.reloadT <= 0) { a = 'aim'; f = Math.floor(p.animT * 8) % SPR.aim.n; }
+  else if (sp > 175) { a = 'run'; p.cycle = (p.cycle || 0) + dt * 13 * clamp(sp / 285, 0.6, 1.15); f = Math.floor(p.cycle) % SPR.run.n; }
+  else if (sp > 25) { a = 'walk'; p.cycle = (p.cycle || 0) + dt * 15 * clamp(sp / 140, 0.5, 1.3); f = Math.floor(p.cycle) % SPR.walk.n; }
+  else { a = 'idle'; f = Math.floor(p.animT * 8) % SPR.idle.n; }
+  if (a !== p.pose.anim) { p.prevPose = { anim: p.pose.anim, f: p.pose.f }; p.blendT = 0.09; }
+  if (p.blendT > 0) p.blendT -= dt;
+  p.pose.anim = a; p.pose.f = f;
 }
 function inShadow(x) { for (const s of G.lv.shadows) if (x > s.x0 && x < s.x1) return true; return false; }
 
@@ -223,6 +258,7 @@ function updatePlayer(dt) {
   const p = G.player, lv = G.lv;
   p.animT += dt;
   for (const k of ['inv', 'hurtT', 'rollCd', 'fireCd', 'gunT', 'landT', 'slowT', 'noise']) if (p[k] > 0) p[k] -= dt;
+  updatePose(p, dt);
   p.recoil *= Math.pow(0.001, dt);
   if (p.dead) {
     p.deadT += dt; p.vx *= 0.9; moveBody(lv, p, dt);
@@ -260,14 +296,36 @@ function updatePlayer(dt) {
   }
 
   // crouch
-  const wantCrouch = p.onGround && ay > 0 && p.state === 'normal';
+  const wantCrouch = p.onGround && ay > 0 && p.state === 'normal' && !(p.prevAy <= 0 && Math.abs(p.vx) > 200);
   if (wantCrouch && !p.crouch) { p.crouch = true; p.h = 54; }
   else if (!wantCrouch && p.crouch && canStand(p)) { p.crouch = false; p.h = 84; }
 
-  if (p.state === 'roll') {
+  if (p.state === 'roll' || p.state === 'slide') {
     p.stateT += dt;
-    p.vx = p.dir * 480 * (1 - p.stateT / 0.5 * 0.35);
-    if (p.stateT > 0.5) { if (canStand(p)) { p.state = 'normal'; p.h = 84; } else { p.state = 'normal'; p.crouch = true; p.h = 54; } }
+    const D = p.state === 'roll' ? 0.55 : 0.75;
+    p.vx = p.dir * (p.state === 'roll' ? 470 : 520) * Math.max(0.15, 1 - p.stateT / D);
+    if (p.state === 'slide') {
+      if ((p.stateT * 20 | 0) % 2 === 0) dust(p.x - p.dir * 20, p.y, 0.4);
+      for (const e of lv.enemies) if (!e.dead && e.active && !e.boss && !e.hitBySlide && overlap(box(e), box(p))) { e.hitBySlide = true; damageEnemy(e, 2, p.dir); e.x += p.dir * 30; }
+    }
+    if (p.stateT > D) { for (const e of lv.enemies) e.hitBySlide = false; if (canStand(p)) { p.state = 'normal'; p.h = 84; } else { p.state = 'normal'; p.crouch = true; p.h = 54; } }
+  } else if (p.state === 'kick') {
+    p.stateT += dt; p.vx *= Math.pow(0.02, dt);
+    if (!p.meleeHit && p.stateT > 0.2) {
+      p.meleeHit = true;
+      const hb = { l: Math.min(p.x, p.x + p.dir * 96), r: Math.max(p.x, p.x + p.dir * 96), t: p.y - 95, b: p.y - 20 };
+      let any = false;
+      for (const e of lv.enemies) {
+        if (e.dead || !e.active || !overlap(hb, box(e))) continue;
+        any = true;
+        const behind = sign(p.x - e.x) !== e.dir;
+        if (!e.alert && behind && !e.boss && !e.d.elite) { e.hp = 0; damageEnemy(e, 0, p.dir, true); }
+        else { damageEnemy(e, 4, p.dir); if (!e.boss) { e.x += p.dir * 26; e.vy = -220; } }
+        Audio.sfx('stab', e.x); G.hitstop = Math.max(G.hitstop, 0.05);
+      }
+      if (any) { G.shake = Math.max(G.shake, 6); vibrate(40); }
+    }
+    if (p.stateT > 0.5) p.state = 'normal';
   } else {
     p.walking = input.walking();
     const speedMul = (p.slowT > 0 ? 0.55 : 1) * (p.crouch ? 0.38 : 1) * (p.walking ? 0.5 : 1);
@@ -280,8 +338,11 @@ function updatePlayer(dt) {
       Audio.sfx('jump'); dust(p.x, p.y, 0.6);
     }
     if (!input.jumpHeld() && p.vy < -300) p.vy += 2600 * dt;
+    if (ay > 0 && p.prevAy <= 0 && p.onGround && Math.abs(p.vx) > 200 && p.rollCd <= 0) {
+      p.state = 'slide'; p.stateT = 0; p.rollCd = 0.5; p.h = 44; p.crouch = false; Audio.sfx('roll');
+    }
     if (input.rollPressed() && p.rollCd <= 0 && p.onGround) {
-      p.state = 'roll'; p.stateT = 0; p.rollCd = 0.6; p.h = 48; p.crouch = false; p.meleeT = 0;
+      p.state = 'roll'; p.stateT = 0; p.rollCd = 0.65; p.h = 48; p.crouch = false; p.meleeT = 0;
       if (mx) p.dir = mx;
       Audio.sfx('roll'); dust(p.x, p.y, 1);
     }
@@ -308,18 +369,40 @@ function updatePlayer(dt) {
 
   // ---- weapons
   if (input.swapPressed()) {
-    const owned = WEAPON_ORDER.filter(w => p.owned[w] && (w === 'pistol' || p.ammo[w] > 0 || settings.infAmmo));
-    const i = owned.indexOf(p.weapon); p.weapon = owned[(i + 1) % owned.length]; Audio.sfx('reload');
+    const owned = WEAPON_ORDER.filter(w => p.owned[w] && (w === 'pistol' || p.ammo[w] + p.mag[w] > 0 || settings.infAmmo));
+    const i = owned.indexOf(p.weapon); p.weapon = owned[(i + 1) % owned.length]; p.reloadT = 0; Audio.sfx('reload');
     showMsg(L('weapons')[p.weapon], 0.9);
   }
   const W = WEAPONS[p.weapon];
   const canAct = p.state === 'normal' && p.hurtT <= 0;
-  if (input.shootHeld() && p.fireCd <= 0 && canAct && p.meleeT <= 0) {
-    if (p.weapon !== 'pistol' && p.ammo[p.weapon] <= 0 && !settings.infAmmo) { p.weapon = 'pistol'; Audio.sfx('empty'); }
+  // reloading
+  const startReload = () => {
+    const Wr = WEAPONS[p.weapon];
+    if (p.reloadT > 0 || settings.infAmmo || p.mag[p.weapon] >= Wr.mag) return;
+    if (p.weapon !== 'pistol' && p.ammo[p.weapon] <= 0) return;
+    p.reloadT = p.reloadDur = Wr.reload; Audio.sfx('reload');
+  };
+  if (p.reloadT > 0) {
+    p.reloadT -= dt;
+    if (p.reloadT <= 0) {
+      const Wr = WEAPONS[p.weapon], need = Wr.mag - p.mag[p.weapon];
+      const take = p.weapon === 'pistol' ? need : Math.min(need, p.ammo[p.weapon]);
+      p.mag[p.weapon] += take; if (p.weapon !== 'pistol') p.ammo[p.weapon] -= take;
+      Audio.sfx('click');
+    }
+  }
+  if (input.reloadPressed()) startReload();
+  if (!input.shootHeld()) p.idleGunT += dt; else p.idleGunT = 0;
+  if (p.idleGunT > 1.6 && p.mag[p.weapon] < WEAPONS[p.weapon].mag * 0.4) startReload();
+  if (input.shootHeld() && p.fireCd <= 0 && canAct && p.meleeT <= 0 && p.reloadT <= 0) {
+    if (!settings.infAmmo && p.mag[p.weapon] <= 0) {
+      if (p.weapon !== 'pistol' && p.ammo[p.weapon] <= 0) { p.weapon = 'pistol'; Audio.sfx('empty'); }
+      else { startReload(); p.fireCd = 0.2; }
+    }
     else {
       const Wc = WEAPONS[p.weapon];
       p.fireCd = Wc.rate; p.gunT = 0.5; p.recoil = 1;
-      if (p.weapon !== 'pistol' && !settings.infAmmo) p.ammo[p.weapon]--;
+      if (!settings.infAmmo) p.mag[p.weapon]--;
       const m = muzzle(p);
       const a = p.aimA + rnd(-Wc.spread, Wc.spread);
       G.bullets.push({ x: m.x, y: m.y, px: m.x, py: m.y, vx: Math.cos(a) * Wc.speed, vy: Math.sin(a) * Wc.speed, life: 0.65, dmg: Wc.dmg, pierce: Wc.pierce || 0, w: p.weapon, hit: [] });
@@ -337,7 +420,7 @@ function updatePlayer(dt) {
     G.grenades.push({ x: s.x, y: s.y, vx: p.dir * 400 + p.vx * 0.3, vy: -470 * up, t: 0, w: 14, h: 14, onGround: false, hitWall: 0 });
     Audio.sfx('jump');
   }
-  if (input.meleePressed() && canAct && p.meleeT <= 0) { p.meleeT = 0.28; p.meleeHit = false; Audio.sfx('knife'); }
+  if (input.meleePressed() && canAct && p.onGround && !p.crouch) { p.state = 'kick'; p.stateT = 0; p.meleeHit = false; p.reloadT = 0; Audio.sfx('knife'); }
   if (p.meleeT > 0) {
     p.meleeT -= dt;
     if (!p.meleeHit && p.meleeT < 0.2) {
@@ -359,9 +442,10 @@ function updatePlayer(dt) {
   const wasGround = p.onGround;
   moveBody(lv, p, dt);
   if (!p.onGround) p.airT += dt;
-  if (p.onGround && !wasGround && p.airT > 0.25) { p.landT = 0.12; Audio.sfx('land'); dust(p.x, p.y, 0.5); }
+  if (p.onGround && !wasGround && p.airT > 0.25) { p.landT = 0.16; Audio.sfx('land'); dust(p.x, p.y, 0.5); }
   if (p.onGround) { p.airT = 0; if (Math.abs(p.vx) > 120 && !p.crouch) { p.stepT -= dt; if (p.stepT <= 0) { p.stepT = 0.28; Audio.sfx('step'); } } }
   if (p.state === 'normal' && !p.onGround && p.hitWall && p.hitWall === mx && p.vy > -420) tryMantle(p, p.hitWall);
+  p.prevAy = ay;
 
   const b = box(p);
   for (let c = Math.floor(b.l / T); c <= Math.floor(b.r / T); c++)
@@ -427,7 +511,7 @@ function updateEnemy(e, dt) {
   const lv = G.lv, p = G.player, d = e.d;
   if (e.dead) { e.deadT += dt; if (e.onGround === false && !d.procedural && d.ai !== 'flyer' && d.ai !== 'ghost') { e.vx *= 0.95; moveBody(lv, e, dt); } return; }
   e.t += dt; if (e.flash > 0) e.flash -= dt; if (e.iconT > 0) e.iconT -= dt; if (e.slowT > 0) e.slowT -= dt;
-  if (!e.active) { if (Math.abs(e.x - (G.cam + VW / 2)) < VW * 0.95) e.active = true; else return; }
+  if (!e.active) { if (Math.abs(e.x - (G.cam + VWW() / 2)) < VWW() * 1.05) e.active = true; else return; }
   const dx = p.x - e.x, dist = Math.abs(dx);
 
   // perception (soldiers & humanoids)
@@ -862,7 +946,7 @@ function updatePickups(dt) {
         p.grenades++; Audio.sfx('reload'); showMsg(L('ammo') + ' +', 1);
       } else if (ty.startsWith('w_')) {
         const w = ty.slice(2);
-        p.owned[w] = true; p.ammo[w] = Math.min(WEAPONS[w].max, p.ammo[w] + WEAPONS[w].give); p.weapon = w;
+        p.owned[w] = true; p.ammo[w] = Math.min(WEAPONS[w].max, p.ammo[w] + WEAPONS[w].give); if (p.mag[w] <= 0) { const t = Math.min(WEAPONS[w].mag, p.ammo[w]); p.mag[w] = t; p.ammo[w] -= t; } p.weapon = w; p.reloadT = 0;
         Audio.sfx('power'); Audio.sfx('reload'); showMsg(L('weapons')[w] + '!');
       }
       sparks(it.x, iy, 8, '#ffe9a0');

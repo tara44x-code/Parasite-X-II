@@ -6,16 +6,21 @@ const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 const VH = 540;
 let VW = 960, SCALE = 1, DPR = 1;
+let ZOOM = 1.22;                       // world camera zoom (bigger heroine, cinematic)
+const VWW = () => VW / ZOOM, VHW = () => VH / ZOOM;
 function resize() {
+  const q = (typeof settings !== 'undefined' ? settings.quality : 1);
+  const cap = [540, 760, 1080][q] || 760;
   DPR = Math.min(window.devicePixelRatio || 1, 2);
-  cv.width = Math.round(window.innerWidth * DPR);
-  cv.height = Math.round(window.innerHeight * DPR);
+  const h = Math.min(Math.round(window.innerHeight * DPR), cap);
+  const sc = h / window.innerHeight;
+  cv.width = Math.round(window.innerWidth * sc);
+  cv.height = h;
   SCALE = cv.height / VH;
   VW = cv.width / SCALE;
   if (VW < 760) { VW = 760; SCALE = cv.width / VW; }
 }
 window.addEventListener('resize', resize);
-resize();
 
 // ================================================================ utils
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -43,8 +48,10 @@ const store = {
 };
 const settings = Object.assign({
   music: 0.7, sfx: 0.85, difficulty: 1, lang: 'ar', vibration: true, controls: 1,
-  costume: 0, infHealth: false, infAmmo: false, gore: true, laser: true
+  costume: 0, infHealth: false, infAmmo: false, gore: true, laser: true, showFps: false,
+  quality: (('ontouchstart' in window) || navigator.maxTouchPoints > 0) ? 1 : 2
 }, store.get('settings', {}));
+resize();
 function saveSettings() { store.set('settings', settings); }
 const progress = Object.assign({ unlocked: 1, best: 0 }, store.get('progress', {}));
 function saveProgress() { store.set('progress', progress); }
@@ -64,11 +71,11 @@ const STR = {
     life: 'Extra life!', exitq: 'Exit the game?', yes: 'YES', no: 'NO', kills: 'Kills', time: 'Time',
     silent: 'SILENT KILL', thanks: 'Thanks for playing', credits: 'All five levels cleared',
     help: 'Stay out of their sight. Crouch, sneak behind soldiers and use the knife for silent kills.',
-    keys: 'A D move · W up/ladder · S crouch · Space jump · J shoot · K roll · L grenade · F knife · Q weapon · Esc pause',
+    keys: 'A D move · W up/ladder · S crouch/slide · Space jump · J shoot · K roll · L grenade · F kick · R reload · Q weapon · Esc pause',
     names: ['Moonlit Ruins', 'Crystal Isles', 'Lava Caves', 'Volcano Fortress', 'Parasite Keep'],
     weapons: { pistol: 'Pistol', smg: 'SMG', rifle: 'Assault rifle', magnum: 'Magnum' },
     costumes: ['Tactical Black', 'Crimson', 'White Gold', 'Police Blue', 'Maid', 'Camo', 'Nurse White', 'Black Lace', 'Witch Purple', 'Qipao Red'],
-    ammo: 'Ammo', grenades: 'Grenades', miniboss: 'Elite'
+    ammo: 'Ammo', grenades: 'Grenades', miniboss: 'Elite', quality: 'Graphics quality', qual: ['Low', 'Medium', 'High'], showFps: 'Show FPS', reload: 'Reloading'
   },
   ar: {
     play: 'لعبة جديدة', levels: 'المراحل', options: 'الخيارات', exit: 'خروج', back: 'رجوع', select: 'اختيار',
@@ -83,11 +90,11 @@ const STR = {
     life: 'حياة إضافية!', exitq: 'الخروج من اللعبة؟', yes: 'نعم', no: 'لا', kills: 'القتلى', time: 'الوقت',
     silent: 'قتل صامت', thanks: 'شكراً للعب', credits: 'أنهيت المراحل الخمس',
     help: 'ابتعد عن أنظارهم. انخفض وتسلل خلف الجنود واستخدم السكين للقتل الصامت.',
-    keys: 'A D move · W up/ladder · S crouch · Space jump · J shoot · K roll · L grenade · F knife · Q weapon · Esc pause',
+    keys: 'A D move · W up/ladder · S crouch/slide · Space jump · J shoot · K roll · L grenade · F kick · R reload · Q weapon · Esc pause',
     names: ['أطلال القمر', 'جزر الكريستال', 'كهوف الحمم', 'قلعة البركان', 'قلعة الطفيلي'],
     weapons: { pistol: 'مسدس', smg: 'رشاش صغير', rifle: 'بندقية هجومية', magnum: 'ماغنوم' },
     costumes: ['أسود تكتيكي', 'أحمر قرمزي', 'أبيض ذهبي', 'شرطة زرقاء', 'خادمة', 'تمويه عسكري', 'أبيض ممرضة', 'دانتيل أسود', 'ساحرة بنفسجي', 'تشيباو أحمر'],
-    ammo: 'ذخيرة', grenades: 'قنابل', miniboss: 'نخبة'
+    ammo: 'ذخيرة', grenades: 'قنابل', miniboss: 'نخبة', quality: 'جودة الرسوم', qual: ['منخفضة', 'متوسطة', 'عالية'], showFps: 'عرض الإطارات', reload: 'إعادة تعبئة'
   }
 };
 const L = k => (STR[settings.lang] || STR.en)[k];
@@ -133,7 +140,7 @@ const GLOW_GREEN = radial('rgba(180,255,120,0.8)', 'rgba(80,200,40,0.3)');
 const GLOW_PURPLE = radial('rgba(220,150,255,0.85)', 'rgba(150,60,255,0.3)');
 
 // ================================================================ assets
-const SPR = {"walk": {"fw": 128, "fh": 203, "n": 21, "ax": 63.0}, "run": {"fw": 149, "fh": 190, "n": 16, "ax": 82.3}, "ladder": {"fw": 104, "fh": 180, "n": 15, "ax": 53.1}, "idle": {"fw": 63, "fh": 203, "n": 4, "ax": 34.8}, "mantle": {"fw": 162, "fh": 203, "n": 12, "ax": 87.0}, "crouch": {"fw": 172, "fh": 164, "n": 6, "ax": 73.2}, "aim": {"fw": 143, "fh": 203, "n": 4, "ax": 46.1}, "jump": {"fw": 197, "fh": 221, "n": 7, "ax": 88.0}, "roll": {"fw": 189, "fh": 169, "n": 11, "ax": 92.7}, "die": {"fw": 181, "fh": 167, "n": 7, "ax": 92.7}};
+const SPR = {"idle":{"fw":80,"fh":205,"n":25,"ax":38.7},"walk":{"fw":115,"fh":206,"n":16,"ax":56.8},"run":{"fw":146,"fh":200,"n":9,"ax":80.1},"ladder":{"fw":88,"fh":192,"n":8,"ax":43.2},"jump":{"fw":126,"fh":209,"n":17,"ax":66.3},"mantle":{"fw":124,"fh":206,"n":10,"ax":66.3},"roll":{"fw":180,"fh":186,"n":19,"ax":94.9},"aim":{"fw":164,"fh":205,"n":21,"ax":56.5,"tips":[[44.2,78.5],[44.8,77.0],[44.8,76.5],[44.8,76.0],[42.8,76.0],[41.2,79.0],[44.2,78.0],[40.8,77.0],[43.8,78.5],[42.2,78.0],[43.8,79.0],[40.8,78.5],[43.8,78.5],[41.2,77.0],[43.8,78.5],[39.8,80.0],[41.8,80.0],[42.8,79.0],[42.8,78.0],[43.2,77.0],[43.8,76.5]]},"hurt":{"fw":133,"fh":204,"n":5,"ax":90.4},"die":{"fw":331,"fh":199,"n":17,"ax":166.1},"crouch":{"fw":154,"fh":155,"n":20,"ax":57.1,"tips":[[38.4,52.5],[39.4,53.5],[39.4,53.5],[37.0,53.0],[39.0,55.0],[36.4,55.0],[36.4,54.0],[38.4,53.5],[39.0,56.0],[37.0,54.5],[36.4,55.0],[37.0,54.0],[38.0,56.5],[37.4,56.0],[36.0,56.0],[37.4,57.5],[38.4,56.0],[38.4,55.0],[38.4,54.0],[38.4,54.0]]},"reload":{"fw":132,"fh":151,"n":30,"ax":53.6},"runshoot":{"fw":194,"fh":199,"n":9,"ax":87.0,"tips":[[50.0,73.0],[51.0,72.5],[45.0,69.5],[49.0,72.5],[50.0,76.0],[50.0,73.0],[50.0,74.5],[47.5,72.5],[48.0,73.5]]},"jumpshoot":{"fw":186,"fh":199,"n":14,"ax":74.9,"tips":[[30.6,57.0],[39.0,60.5],[44.6,63.5],[45.6,63.5],[42.6,61.5],[43.6,62.0],[44.6,63.5],[43.6,67.0],[39.0,66.5],[40.6,73.5],[36.0,73.5],[36.6,77.5],[36.0,74.5],[35.6,71.5]]},"kick":{"fw":239,"fh":200,"n":15,"ax":114.9},"slide":{"fw":229,"fh":186,"n":23,"ax":102.6}};
 const ENEMY_META = {"s0":[89,200,0.989,0.5],"s1":[83,200,0.988,0.345],"s2":[112,200,0.991,0.6],"s3":[73,200,0.986,0.485],"s4":[101,200,0.99,0.48],"s5":[89,200,0.989,0.505],"s6":[103,200,0.99,0.635],"s7":[89,200,0.989,0.685],"s8":[104,200,0.99,0.71],"s9":[80,200,0.08,0.06],"s10":[88,200,0.989,0.54],"s11":[89,200,0.989,0.455],"s12":[87,200,0.989,0.655],"s13":[79,200,0.987,0.525],"s14":[97,200,0.99,0.51],"s15":[86,200,0.988,0.46],"s16":[100,200,0.99,0.315],"s17":[81,200,0.988,0.405],"s18":[78,200,0.987,0.455],"s19":[76,200,0.987,0.65],"m0":[135,300,0.993,0.263],"m1":[119,220,0.966,0.25],"m2":[108,220,0.991,0.559],"m3":[111,220,0.991,0.4],"m4":[108,220,0.991,0.35],"m5":[134,220,0.993,0.536],"m6":[246,395,0.951,0.248],"m7":[207,333,0.995,0.459],"m8":[163,317,0.994,0.438],"m9":[94,220,0.968,0.395],"m10":[140,360,0.986,0.503],"m11":[116,220,0.853,0.623],"m12":[92,220,0.989,0.664],"m13":[87,220,0.989,0.664],"m14":[106,220,0.991,0.691],"m15":[106,220,0.915,0.714],"m16":[104,220,0.99,0.664],"m17":[104,220,0.942,0.368],"m18":[85,220,0.988,0.409],"m19":[86,220,0.988,0.532]};
 const ITEMS = ['potion_red', 'potion_blue', 'grenade', 'medkit', 'key', 'coin', 'crystal', 'pistol', 'pistol2', 'rifle', 'smg', 'knife', 'slash', 'streak', 'dust', 'cloud', 'spark'];
 const BGS = ['bg_ruins', 'bg_island', 'bg_cave', 'bg_volcano'];
@@ -170,6 +177,11 @@ function costumeImg(c, anim) { return loadImg('c' + c + '_' + anim, 'hero/c' + c
 function loadCostume(c) { for (const a in SPR) costumeImg(c, a); }
 loadCostume(settings.costume);
 const imgReady = im => im && im.complete && im.naturalWidth > 0;
+// decode images up front so nothing is decoded in the middle of gameplay
+function decodeAll(list) {
+  return Promise.all(list.map(im => (im.decode ? im.decode().catch(() => {}) : Promise.resolve())));
+}
+function costumeImgs(c) { return Object.keys(SPR).map(a => costumeImg(c, a)); }
 
 // ================================================================ audio
 const Audio = (function () {
@@ -201,6 +213,7 @@ const Audio = (function () {
     distCurve = new Float32Array(1024);
     for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; distCurve[i] = Math.tanh(x * 7) * 0.9; }
     applyVolumes();
+    setTimeout(prepareAllSfx, 300);
     if (track) start(track, true);
   }
   function applyVolumes() { if (typeof titleVideo !== 'undefined' && titleVideo) { titleVideo.volume = clamp(settings.music, 0, 1); titleVideo.muted = settings.music <= 0 || !unlockedFlag; } if (!ac) return; musicG.gain.value = settings.music * 0.5; sfxG.gain.value = settings.sfx; revIn.gain.value = 0.22 * settings.sfx; }
@@ -292,19 +305,57 @@ const Audio = (function () {
     step++;
     return s16;
   }
+  // ---- music is rendered once into looping buffers (no per-note work while playing)
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const bufCache = {}, pending = {};
+  let srcBase = null, srcComb = null, live = !OAC;
+  function renderOffline(dur, build) {
+    const off = new OAC(2, Math.ceil(dur * ac.sampleRate), ac.sampleRate);
+    const saved = [ac, baseG, combatG, sfxG, revIn];
+    ac = off;
+    try { build(off); } finally { [ac, baseG, combatG, sfxG, revIn] = saved; }
+    return new Promise((res, rej) => {
+      try { const p = off.startRendering(); if (p && p.then) p.then(res, rej); else off.oncomplete = e => res(e.renderedBuffer); } catch (e) { rej(e); }
+    });
+  }
+  function prepare(name) {
+    if (!ac || live || !TRACKS[name]) return Promise.resolve();
+    if (bufCache[name]) return Promise.resolve(bufCache[name]);
+    if (pending[name]) return pending[name];
+    const T2 = TRACKS[name], s16 = 60 / T2.bpm / 4, steps = (T2.title ? 4 : 8) * 16, dur = steps * s16;
+    const layer = which => renderOffline(dur, off => {
+      const kt = tr, ks = step; tr = T2; step = 0;
+      baseG = off.createGain(); combatG = off.createGain();
+      (which === 'base' ? baseG : combatG).connect(off.destination);
+      let t = 0; for (let i = 0; i < steps; i++) t += scheduleStep(t);
+      tr = kt; step = ks;
+    });
+    pending[name] = layer('base').then(b => layer('combat').then(cb => { bufCache[name] = { base: b, combat: cb }; return bufCache[name]; })).catch(() => { live = true; });
+    return pending[name];
+  }
+  function stopSources() { for (const s of [srcBase, srcComb]) if (s) { try { s.stop(); } catch (e) { /* ignore */ } } srcBase = srcComb = null; }
+  function playBuffers(b) {
+    stopSources();
+    const t = ac.currentTime + 0.05;
+    srcBase = ac.createBufferSource(); srcBase.buffer = b.base; srcBase.loop = true; srcBase.connect(baseG); srcBase.start(t);
+    srcComb = ac.createBufferSource(); srcComb.buffer = b.combat; srcComb.loop = true; srcComb.connect(combatG); srcComb.start(t);
+  }
   function tick() {
     if (!ac || !tr) return;
-    intensity = lerp(intensity, tr.boss ? 1 : targetInt, 0.08);
+    intensity = lerp(intensity, tr.boss ? 1 : targetInt, 0.15);
     combatG.gain.setTargetAtTime(tr.title ? 0 : intensity * 0.95 + 0.05, ac.currentTime, 0.3);
     baseG.gain.setTargetAtTime(tr.title ? 1 : 0.85, ac.currentTime, 0.3);
-    while (nextT < ac.currentTime + 0.2) nextT += scheduleStep(nextT);
+    if (live) while (nextT < ac.currentTime + 0.2) nextT += scheduleStep(nextT);
   }
   function start(name, force) {
     if (track === name && !force) return;
     track = name; tr = TRACKS[name];
     if (!ac) return;
-    step = 0; nextT = ac.currentTime + 0.1;
-    if (!timer) timer = setInterval(tick, 50);
+    if (!timer) timer = setInterval(tick, 100);
+    if (live) { step = 0; nextT = ac.currentTime + 0.1; return; }
+    stopSources();
+    if (bufCache[name]) playBuffers(bufCache[name]);
+    else prepare(name).then(() => { if (track === name && bufCache[name]) playBuffers(bufCache[name]); else if (track === name && live) { step = 0; nextT = ac.currentTime + 0.1; } });
   }
   function setIntensity(v) { targetInt = clamp(v, 0, 1); }
   function suspend() { if (ac && ac.state === 'running') ac.suspend(); }
@@ -353,6 +404,20 @@ const Audio = (function () {
   };
   const WET = { explode: 0.6, magnum: 0.5, sniper: 0.6, roar: 0.5, pistol: 0.3, rifle: 0.3, egun: 0.35, gate: 0.5 };
   const MIN_GAP = { egun: 0.05, shell: 0.04, step: 0.06, hit: 0.03, flame: 0.12, groan: 0.15, smg: 0.03 };
+  const sfxBuf = {}, sfxPending = {};
+  const LONG = { explode: 1.4, roar: 1.7, gate: 1.2, die: 1.1, win: 1.0, magnum: 0.6, sniper: 0.7, laser: 0.9, rocket: 0.8, gem: 0.45, heal: 0.5, power: 0.5, checkpoint: 0.6, groan: 0.7 };
+  function prepareSfx(name) {
+    if (live || !ac || sfxBuf[name] || sfxPending[name]) return sfxPending[name];
+    const dur = LONG[name] || 0.4;
+    const one = () => renderOffline(dur, off => { const g = off.createGain(); g.connect(off.destination); SFX[name](g); });
+    sfxPending[name] = Promise.all([one(), one()]).then(b => { sfxBuf[name] = b; }).catch(() => {});
+    return sfxPending[name];
+  }
+  function prepareAllSfx() {
+    const names = Object.keys(SFX); let i = 0;
+    const next = () => { if (i >= names.length) return; const p = prepareSfx(names[i++]); (p || Promise.resolve()).then(() => setTimeout(next, 0)); };
+    next();
+  }
   function sfx(name, x) {
     if (!ac || settings.sfx <= 0 || !SFX[name]) return;
     const now = ac.currentTime;
@@ -360,13 +425,18 @@ const Audio = (function () {
     last[name] = now;
     let pan = 0, vol = 1;
     if (x !== undefined && typeof G !== 'undefined' && G.cam !== undefined) {
-      const dx = x - (G.cam + VW / 2);
-      pan = dx / (VW * 0.8); vol = clamp(1.25 - Math.abs(dx) / (VW * 1.1), 0.12, 1);
+      const dx = x - (G.cam + VWW() / 2);
+      pan = dx / (VWW() * 0.8); vol = clamp(1.25 - Math.abs(dx) / (VWW() * 1.1), 0.12, 1);
     }
-    try { const o = out(pan, WET[name] || 0.12); o.gain.value = vol; SFX[name](o); } catch (e) { /* ignore */ }
+    try {
+      const o = out(pan, WET[name] || 0.12); o.gain.value = vol;
+      const b = sfxBuf[name];
+      if (b) { const s = ac.createBufferSource(); s.buffer = b[(Math.random() * b.length) | 0]; s.playbackRate.value = 0.96 + Math.random() * 0.08; s.connect(o); s.start(); }
+      else { SFX[name](o); prepareSfx(name); }
+    } catch (e) { /* ignore */ }
   }
-  function stop() { track = null; tr = null; }
-  return { init, sfx, start, stop, setIntensity, applyVolumes, suspend, resume, unlocked: () => unlockedFlag };
+  function stop() { track = null; tr = null; if (ac) stopSources(); }
+  return { init, sfx, start, stop, prepare, setIntensity, applyVolumes, suspend, resume, unlocked: () => unlockedFlag };
 })();
 
 function vibrate(ms) {
@@ -409,7 +479,7 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 
 // ---- on-screen controls: floating joystick + action buttons
 function touchLayout() {
-  const s = [0.82, 1, 1.18][settings.controls] || 1;
+  const s = [0.72, 0.86, 1.02][settings.controls] || 0.86;
   return {
     s,
     jump: { x: VW - 92 * s, y: VH - 92 * s, r: 58 * s },
@@ -466,7 +536,8 @@ const input = {
   rollPressed: () => once('KeyK', 'KeyC', 'ShiftLeft', 'ShiftRight') || tp('roll'),
   grenadePressed: () => once('KeyL', 'KeyG') || tp('grenade'),
   meleePressed: () => once('KeyF', 'KeyV', 'KeyU') || tp('knife'),
-  swapPressed: () => once('KeyQ', 'KeyE', 'Tab') || tp('swap')
+  swapPressed: () => once('KeyQ', 'KeyE', 'Tab') || tp('swap'),
+  reloadPressed: () => once('KeyR')
 };
 
 // ================================================================ menu widgets

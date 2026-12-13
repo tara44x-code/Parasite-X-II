@@ -4,7 +4,7 @@
 const G = {
   scene: 'loading', t: 0, sceneT: 0, lv: null, player: null, cam: 0, shake: 0, flash: 0, hurtFlash: 0, hitstop: 0,
   bullets: [], eshots: [], grenades: [], particles: [], floaters: [], score: 0, lives: 3, kills: 0, levelTime: 0,
-  msg: null, msgT: 0, optionsReturn: 'title', costumeBrowse: 0, lvNum: 1, amb: null, bossBar: 1
+  msg: null, msgT: 0, optionsReturn: 'title', costumeBrowse: 0, lvNum: 1, amb: null, bossBar: 1, camY: 0, fps: 60
 };
 function setScene(s) {
   G.prevScene = G.scene; G.scene = s; G.sceneT = 0; ui.focus = 0; taps = []; downs = [];
@@ -22,8 +22,13 @@ function startLevel(n, keep) {
   G.player = makePlayer(sx, sy);
   if (keep && old) { const p = G.player; p.owned = old.owned; p.ammo = old.ammo; p.grenades = old.grenades; p.weapon = old.weapon; }
   if (!keep) { G.score = 0; G.lives = [5, 3, 2][settings.difficulty]; }
-  Object.assign(G, { bullets: [], eshots: [], grenades: [], particles: [], floaters: [], kills: 0, levelTime: 0, cam: 0, amb: null, bossBar: 1, shake: 0, flash: 0, hurtFlash: 0 });
+  Object.assign(G, { bullets: [], eshots: [], grenades: [], particles: [], floaters: [], kills: 0, levelTime: 0, cam: 0, camY: VH - VHW(), amb: null, bossBar: 1, shake: 0, flash: 0, hurtFlash: 0 });
   loadCostume(settings.costume);
+  // do the heavy work now, behind the intro card, so gameplay never stalls
+  prerenderLevel(G.lv);
+  getBgCanvas(G.lv); getForeground(G.lv.cfg.theme);
+  decodeAll(costumeImgs(settings.costume));
+  Audio.prepare(LEVELS[n - 1].music); Audio.prepare('boss');
   setScene('intro');
 }
 function levelComplete() {
@@ -56,12 +61,16 @@ function updatePlay(dt) {
     lv.boss.active = true;
     Audio.sfx('roar'); G.shake = 14; showMsg(bossName(lv.boss.kind), 2.5); Audio.start('boss');
   }
-  const alerted = lv.enemies.some(e => !e.dead && e.alert && Math.abs(e.x - p.x) < VW);
+  const alerted = lv.enemies.some(e => !e.dead && e.alert && Math.abs(e.x - p.x) < VWW());
   Audio.setIntensity(alerted ? 1 : 0.15);
-  let target = p.x - VW * 0.42 + p.dir * 70;
-  let minX = 0; const maxX = lv.w - VW;
+  const vw = VWW(), vh = VHW();
+  G.look = lerp(G.look || 0, p.dir * vw * 0.12 + p.vx * 0.12, 1 - Math.pow(0.08, dt));
+  const target = p.x - vw * 0.45 + G.look;
+  let minX = 0; const maxX = lv.w - vw;
   if (lv.arena.entered) minX = Math.min(lv.arena.x0, maxX);
-  G.cam = clamp(lerp(G.cam, target, 1 - Math.pow(0.002, dt)), minX, Math.max(minX, maxX));
+  G.cam = clamp(lerp(G.cam, target, 1 - Math.pow(0.0015, dt)), minX, Math.max(minX, maxX));
+  const ty = clamp(p.y - vh * 0.7, 0, VH - vh);
+  G.camY = lerp(G.camY, ty, 1 - Math.pow(0.02, dt));
   if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 40);
   for (const k of ['flash', 'hurtFlash']) if (G[k] > 0) G[k] = Math.max(0, G[k] - dt * 2.5);
   if (G.msgT > 0) G.msgT -= dt;
@@ -91,7 +100,7 @@ function drawTitle() {
   for (const [id, label, act] of items) { uiButton(id, label, x, VH - h - 26, w, h, act, { size: 20 }); x += w + gap; }
   uiUpdate(); uiDraw(G.t);
   if (progress.best > 0) text(L('best') + ': ' + progress.best, VW - 24, 26, 15, '#d8c8e0', 'right', { stroke: '#000', strokeW: 3 });
-  text('v2.1', 14, VH - 14, 11, 'rgba(255,255,255,0.45)', 'left', { font: fontEN(11, false) });
+  text('v3.0', 14, VH - 14, 11, 'rgba(255,255,255,0.45)', 'left', { font: fontEN(11, false) });
 }
 function drawLevels() {
   drawTitleBg(0.75);
@@ -126,7 +135,7 @@ function drawOptions() {
   text(L('options'), VW / 2, 50, 34, '#fff', 'center', { glow: '#ff2040', blur: 18 });
   const keep = ui.focus;
   uiReset();
-  const colW = Math.min(420, (VW - 60) / 2), h = 46, gap = 8, y0 = 92;
+  const colW = Math.min(420, (VW - 60) / 2), h = 42, gap = 6, y0 = 86;
   const rtl = settings.lang === 'ar';
   const xa = rtl ? VW / 2 + 10 : VW / 2 - colW - 10, xb = rtl ? VW / 2 - colW - 10 : VW / 2 + 10;
   let y = y0;
@@ -140,6 +149,8 @@ function drawOptions() {
   uiButton('cos', L('costume'), xb, y, colW, h, () => { G.costumeBrowse = settings.costume; G.costumeReturn = 'options'; setScene('costume'); }, { value: L('costumes')[settings.costume] }); y += h + gap;
   const tog = k => { uiButton(k, L(k), xb, y, colW, h, () => { settings[k] = !settings[k]; saveSettings(); }, { value: onOff(settings[k]) }); y += h + gap; };
   tog('infHealth'); tog('infAmmo'); tog('gore'); tog('laser');
+  uiButton('quality', L('quality'), xb, y, colW, h, () => { settings.quality = (settings.quality + 1) % 3; saveSettings(); resize(); }, { value: L('qual')[settings.quality] }); y += h + gap;
+  tog('showFps');
   uiButton('back', L('back'), VW / 2 - 110, VH - 70, 220, 48, () => setScene(G.optionsReturn || 'title'));
   ui.focus = Math.min(keep, ui.buttons.length - 1);
   if (once('Escape', 'Backspace')) { setScene(G.optionsReturn || 'title'); return; }
@@ -156,8 +167,8 @@ function drawCostume() {
   ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.ellipse(cx, fy, 90, 14, 0, 0, Math.PI * 2); ctx.fill();
   const showRun = Math.floor(G.t / 2.5) % 2 === 1;
   const anim = showRun ? 'run' : 'idle', s = SPR[anim], im = costumeImg(c, anim);
-  const f = showRun ? Math.floor(G.t * 22) % 16 : [0, 1, 2, 3, 2, 1][Math.floor(G.t * 4) % 6];
-  const k = 1.15;
+  const f = showRun ? Math.floor(G.t * 13) % SPR.run.n : Math.floor(G.t * 8) % SPR.idle.n;
+  const k = 1.1;
   if (imgReady(im)) ctx.drawImage(im, (f % s.n) * s.fw, 0, s.fw, s.fh, cx - s.ax * k, fy - (s.fh - 2) * k, s.fw * k, s.fh * k);
   text(L('costumes')[c], cx, VH - 118, 26, '#ffd8de', 'center', { stroke: '#000', strokeW: 5 });
   text((c + 1) + ' / 10', cx, VH - 90, 14, '#bbb', 'center', { font: fontEN(14) });
@@ -226,7 +237,12 @@ function drawLoading() {
   ctx.fillStyle = '#2a0c14'; roundRect(VW / 2 - 160, VH / 2 + 10, 320, 12, 6); ctx.fill();
   ctx.fillStyle = '#d0213a'; roundRect(VW / 2 - 160, VH / 2 + 10, 320 * k, 12, 6); ctx.fill();
   text(L('loading') + '… ' + Math.round(k * 100) + '%', VW / 2, VH / 2 + 46, 16, '#bbb');
-  if (loaded >= toLoad && G.sceneT > 0.4) setScene('title');
+  if (loaded >= toLoad && !G.decodeStarted) {
+    G.decodeStarted = true;
+    const list = Object.keys(IMG).filter(k => !k.startsWith('c') || k.startsWith('c' + settings.costume + '_')).map(k => IMG[k]);
+    decodeAll(list).then(() => { G.decoded = true; });
+  }
+  if (G.decoded && G.sceneT > 0.4) setScene('title');
 }
 
 // ================================================================ lifecycle
@@ -247,8 +263,11 @@ document.addEventListener('visibilitychange', () => {
 
 let last = performance.now();
 function frame(now) {
-  let dt = (now - last) / 1000; last = now;
-  if (dt > 0.05) dt = 0.05;
+  let raw = (now - last) / 1000; last = now;
+  if (raw > 0.1) raw = 0.1;
+  G.dtAvg = G.dtAvg ? G.dtAvg * 0.8 + raw * 0.2 : raw;
+  let dt = Math.min(0.05, Math.abs(raw - G.dtAvg) < 0.006 ? G.dtAvg : raw);
+  G.fps = G.fps * 0.95 + (1 / Math.max(raw, 0.001)) * 0.05;
   G.t += dt; G.sceneT += dt;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = true;
@@ -267,6 +286,7 @@ function frame(now) {
         else { const n = Math.ceil(dt / (1 / 60)); for (let i = 0; i < n && G.scene === 'play'; i++) updatePlay(dt / n); }
         drawWorld();
         if (G.scene === 'play') drawHUD();
+        if (settings.showFps) text(Math.round(G.fps) + ' FPS', 12, VH - 12, 13, G.fps > 50 ? '#7dff9a' : G.fps > 35 ? '#ffd34d' : '#ff5a6a', 'left', { font: fontEN(13), stroke: '#000', strokeW: 3 });
         break;
       }
       case 'pause':
