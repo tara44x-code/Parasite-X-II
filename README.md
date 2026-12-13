@@ -12,25 +12,28 @@ Every push to `main` builds the game automatically with GitHub Actions.
 
 The APK is also attached to each run under **Actions → Build APK → Artifacts**.
 
-## What is in the game
+## What is in the game (v2.0)
 
-| Screen | Details |
+| Part | Details |
 |---|---|
-| Main menu | Title art, New game, Continue (unlocked level), Options, Exit |
-| Options | Music volume, sound volume, difficulty (Easy/Normal/Hard), language (Arabic/English), vibration, touch-button size |
-| Gameplay | 3 levels, checkpoints, keys and gates, pistol + assault rifle, grenades, health potions, medkits, extra lives, crystals and coins |
-| Enemies | Crawlers, acid spitters, flying parasites, and the final boss with three attacks |
+| Main menu | Title art, New game, Levels (pick any unlocked level), Options, Exit |
+| Options | Music, sound, difficulty, Arabic/English, vibration, touch-button size, **outfit (10 outfits)**, **infinite health**, **infinite ammo**, blood effects, laser sight |
+| Levels | 5 levels: Moonlit Ruins, Crystal Isles, Lava Caves, Volcano Fortress, Parasite Keep |
+| Bosses | Blood Wolf, Abyss Kraken, Stone Golem, Crimson Dragon, Mother Host, plus elite mid-bosses (General, Mad King, Death Knight, Lich King) |
+| Enemies | 20 soldier types (riflemen, snipers with laser sights, minigun, bazooka, flamethrower, toxic, ice, riot shield, medic, officers) and monsters (orcs, skeletons, demons, wraiths, samurai, vikings, mages, knights) plus the parasite bugs |
+| Weapons | Pistol, SMG, assault rifle, magnum, grenades, knife |
+| Stealth | Soldiers have vision cones, hear gunshots and call for help. Crouch in the dark to stay hidden and knife enemies from behind for silent kills |
 
 ### Controls
 
-Touch: ◀ ▶ move, ▲ jump (hold for higher), gun = shoot, ↻ = roll (dodges damage), grenade = throw. Jump into a ledge to climb it.
+Touch: joystick on the left (move, push up to aim up, push down to crouch or aim down), buttons for jump, shoot, roll, grenade, knife and weapon swap. Shooting aims at the nearest enemy in front, including the low bugs.
 
-Keyboard (browser): arrows/A D move, Space jump, J shoot, K roll, L grenade, Esc pause.
+Keyboard (browser): A/D move, W/S aim, S crouch, Space jump, J shoot, K roll, L grenade, F knife, Q swap weapon, Esc pause.
 
 ## Project layout
 
 ```
-app/src/main/assets/www/   the game (HTML5 canvas, game.js + sprites)
+app/src/main/assets/www/   the game (HTML5 canvas: js/core, world, actors, render, scenes + assets)
 app/src/main/java/...      Android wrapper (full-screen WebView, vibration, back button)
 .github/workflows/         builds the APK and publishes a release
 keystore/                  signing key so updates install over the old version
