@@ -1,4 +1,4 @@
-name: Build APK
+name: Build APK (Godot)
 
 on:
   push:
@@ -7,6 +7,9 @@ on:
 
 permissions:
   contents: write
+
+env:
+  GODOT_VERSION: "4.8"
 
 jobs:
   build:
@@ -21,16 +24,48 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+      - name: Download Godot and export templates
+        run: |
+          set -e
+          base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          wget -q $base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          wget -q $base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          unzip -q Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          sudo mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          unzip -q Godot_v${GODOT_VERSION}-stable_export_templates.tpz -d /tmp/tpl
+          mv /tmp/tpl/templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+          ls ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/ | grep -i android
+          godot --version
 
-      - name: Build release APK
-        run: gradle assembleRelease --no-daemon --stacktrace
+      - name: Editor settings (Android SDK + Java)
+        run: |
+          mkdir -p ~/.config/godot
+          for f in editor_settings-4.tres editor_settings-${GODOT_VERSION}.tres; do
+          cat > ~/.config/godot/$f <<EOF
+          [gd_resource type="EditorSettings" format=3]
 
-      - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk ParasiteX2.apk
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          EOF
+          sed -i 's/^          //' ~/.config/godot/$f
+          done
+          cat ~/.config/godot/editor_settings-4.tres
+
+      - name: Import assets
+        working-directory: godot
+        run: timeout 900 godot --headless --import 2>&1 | tail -30 || true
+
+      - name: Export signed APK
+        working-directory: godot
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/keystore/parasitex2.jks
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: parasitex2
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: parasitex2
+        run: |
+          godot --headless --export-release "Android" ../ParasiteX2.apk 2>&1 | tail -60
+          ls -la ../ParasiteX2.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -41,8 +76,8 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0.${{ github.run_number }}
-          name: Parasite X II v3.0.${{ github.run_number }}
+          tag_name: v4.0.${{ github.run_number }}
+          name: Parasite X II v4.0.${{ github.run_number }} (Godot)
           body: |
-            Android APK of Parasite X II. Download **ParasiteX2.apk** below and install it on your phone.
+            Android APK of Parasite X II, now built with the Godot engine. Download **ParasiteX2.apk** below and install it on your phone.
           files: ParasiteX2.apk
