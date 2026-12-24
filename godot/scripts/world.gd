@@ -95,7 +95,7 @@ func gen_level(n: int):
 		_ground(c, h)
 		c += 1
 	var since := 0
-	var miniPlaced: bool = cfg.mini == ""
+	var mini_done: bool = cfg.mini == ""
 	while c < cols - endLen:
 		var ty := r.randf()
 		var ln := 0
@@ -106,14 +106,14 @@ func gen_level(n: int):
 			c += 6
 			since = 0
 			continue
-		if not miniPlaced and c > cols * 0.5:
+		if not mini_done and c > cols * 0.5:
 			ln = 16
 			for i in ln: _ground(c + i, h)
 			var m = _add_enemy(cfg.mini, (c + 11) * T, _top_y(h))
 			if m != null: m.mini = true
 			lv.torches.push_back(Vector2((c + 2) * T, _top_y(h) - 70))
 			lv.torches.push_back(Vector2((c + 14) * T, _top_y(h) - 70))
-			miniPlaced = true
+			mini_done = true
 			c += ln
 			since += ln
 			continue

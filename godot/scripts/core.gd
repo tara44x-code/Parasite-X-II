@@ -143,8 +143,11 @@ func ell_pts(x: float, y: float, rx: float, ry: float, n: int = 20) -> PackedVec
 		pts[i] = Vector2(x + cos(a) * rx, y + sin(a) * ry)
 	return pts
 func ellipse(x: float, y: float, rx: float, ry: float, c: Color) -> void:
+	# engine-side circle, squashed by the transform (much cheaper than building a polygon in script)
 	if rx <= 0.2 or ry <= 0.2: return
-	cv.draw_colored_polygon(ell_pts(x, y, rx, ry, 18 if rx < 30 else 28), al(c))
+	cv.draw_set_transform_matrix(_xf * Transform2D(Vector2(1, 0), Vector2(0, ry / rx), Vector2(x, y)))
+	cv.draw_circle(Vector2.ZERO, rx, al(c))
+	cv.draw_set_transform_matrix(_xf)
 func circle(x: float, y: float, r: float, c: Color) -> void:
 	if r <= 0.1: return
 	cv.draw_circle(Vector2(x, y), r, al(c))
@@ -176,13 +179,22 @@ func rrect_pts(x: float, y: float, w: float, h: float, r: float) -> PackedVector
 			var a := -PI / 2 + (k + i / 4.0) * PI / 2
 			pts.push_back(cs[k] + Vector2(cos(a), sin(a)) * r)
 	return pts
+var _sb_fill := StyleBoxFlat.new()
+var _sb_line := StyleBoxFlat.new()
 func rrect(x: float, y: float, w: float, h: float, r: float, c: Color) -> void:
-	poly(rrect_pts(x, y, w, h, r), c)
+	if w <= 0.5 or h <= 0.5: return
+	_sb_fill.bg_color = al(c)
+	_sb_fill.set_corner_radius_all(int(minf(r, minf(w, h) / 2.0)))
+	_sb_fill.anti_aliasing = true
+	cv.draw_style_box(_sb_fill, Rect2(x, y, w, h))
 func rrect_stroke(x: float, y: float, w: float, h: float, r: float, c: Color, lw: float) -> void:
-	var p := rrect_pts(x, y, w, h, r)
-	if p.size() < 3: return
-	p.push_back(p[0])
-	cv.draw_polyline(p, al(c), lw, true)
+	if w <= 0.5 or h <= 0.5: return
+	_sb_line.draw_center = false
+	_sb_line.border_color = al(c)
+	_sb_line.set_border_width_all(int(maxf(1.0, lw)))
+	_sb_line.set_corner_radius_all(int(minf(r, minf(w, h) / 2.0)))
+	_sb_line.anti_aliasing = true
+	cv.draw_style_box(_sb_line, Rect2(x, y, w, h))
 func img(tex: Texture2D, x: float, y: float, w: float, h: float, c: Color = Color.WHITE) -> void:
 	if tex: cv.draw_texture_rect(tex, Rect2(x, y, w, h), false, al(c))
 func img_region(tex: Texture2D, src: Rect2, dst: Rect2, c: Color = Color.WHITE) -> void:
@@ -258,7 +270,7 @@ func grad_tex(colors: Array, offsets: Array, radial: bool, w: int = 128, h: int 
 		t.fill_from = Vector2(0, 0)
 		t.fill_to = Vector2(1, 0) if horiz else Vector2(0, 1)
 	return t
-func radial(c0: Color, c1: Color) -> Texture2D:
+func radial_tex(c0: Color, c1: Color) -> Texture2D:
 	return grad_tex([c0, c1, Color(0, 0, 0, 0)], [0.0, 0.4, 1.0], true)
 
 func load_assets() -> void:
@@ -274,12 +286,12 @@ func load_assets() -> void:
 	TEX["title"] = load("res://assets/bg/title.jpg")
 	for k in ENEMY_META: TEX["e_" + k] = load("res://assets/enemies/" + k + ".webp")
 	for th in ["ruins", "isles", "cave", "volcano", "keep"]: TEX["tiles_" + th] = load("res://assets/tiles/" + th + ".png")
-	GLOW = radial(rgba(255, 190, 90, 0.9), rgba(255, 120, 30, 0.35))
-	GLOW_RED = radial(rgba(255, 60, 80, 0.8), rgba(200, 0, 40, 0.3))
-	GLOW_BLUE = radial(rgba(160, 200, 255, 0.8), rgba(80, 120, 255, 0.3))
-	GLOW_GREEN = radial(rgba(180, 255, 120, 0.8), rgba(80, 200, 40, 0.3))
-	GLOW_PURPLE = radial(rgba(220, 150, 255, 0.85), rgba(150, 60, 255, 0.3))
-	FOG = radial(rgba(170, 170, 220, 1), rgba(170, 170, 220, 0.4))
+	GLOW = radial_tex(rgba(255, 190, 90, 0.9), rgba(255, 120, 30, 0.35))
+	GLOW_RED = radial_tex(rgba(255, 60, 80, 0.8), rgba(200, 0, 40, 0.3))
+	GLOW_BLUE = radial_tex(rgba(160, 200, 255, 0.8), rgba(80, 120, 255, 0.3))
+	GLOW_GREEN = radial_tex(rgba(180, 255, 120, 0.8), rgba(80, 200, 40, 0.3))
+	GLOW_PURPLE = radial_tex(rgba(220, 150, 255, 0.85), rgba(150, 60, 255, 0.3))
+	FOG = radial_tex(rgba(170, 170, 220, 1), rgba(170, 170, 220, 0.4))
 	SHADE = grad_tex([Color(0, 0, 0.03, 0), Color(0, 0, 0.03, 0.45), Color(0, 0, 0.03, 0.45), Color(0, 0, 0.03, 0)], [0.0, 0.25, 0.75, 1.0], false, 256, 4, true)
 	VIG = grad_tex([Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0, 0, 0.62)], [0.0, 0.5, 1.0], true, 256, 256)
 	GRAD_DOWN = grad_tex([Color(0, 0, 0, 0), Color(0, 0, 0, 1)], [0.0, 1.0], false, 4, 128)

@@ -5,6 +5,7 @@ const VERSION := "v4.0 (Godot)"
 const LayerScript = preload("res://scripts/layer.gd")
 var layers: Array = []
 var tiles_node: Node2D
+var fg_node: Node2D
 var tv: VideoStreamPlayer
 var embers: Array = []
 const WORLD_SCENES := ["play", "pause", "gameover", "clear"]
@@ -23,7 +24,14 @@ func _ready() -> void:
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tv.finished.connect(_on_tv_finished)
 	add_child(tv)
-	for i in 7:
+	for i in [0, 1, 2, 3, 4, 5, 101, 8, 6, 7]:
+		if i == 101:
+			fg_node = Node2D.new()
+			fg_node.set_script(LayerScript)
+			fg_node.set("idx", 101)
+			fg_node.set("m", self)
+			add_child(fg_node)
+			continue
 		var n := Node2D.new()
 		n.set_script(LayerScript)
 		n.set("idx", i)
@@ -224,6 +232,27 @@ func update_play(dt: float) -> void:
 	if G.flash > 0: G.flash = maxf(0.0, G.flash - dt * 2.5)
 	if G.hurtFlash > 0: G.hurtFlash = maxf(0.0, G.hurtFlash - dt * 2.5)
 	if G.msgT > 0: G.msgT -= dt
+	if lv.boss != null and lv.arena.entered: G.bossBar = lerpf(G.bossBar, maxf(0.0, lv.boss.hp) / lv.boss.maxHp, 1 - pow(0.002, dt))
+
+# HUD and touch buttons only redraw when what they show changes
+func hud_sig() -> String:
+	var p = G.player
+	var lv = G.lv
+	var seen := false
+	for e in lv.enemies:
+		if not e.dead and e.alert and e.active and not e.boss:
+			seen = true
+			break
+	var b = lv.boss
+	var bb := -1
+	if b != null and lv.arena.entered and not b.dead: bb = int(G.bossBar * 300)
+	var mf := 0
+	if G.msgT > 0: mf = int(clampf(G.msgT * 2, 0, 1) * 20)
+	var f := int(G.fps) if settings.showFps else 0
+	return str([G.score, int(p.hp), G.lives, p.weapon, p.mag[p.weapon], p.ammo.get(p.weapon, 0), p.grenades, p.reloadT > 0, seen, p.inShadow and p.crouch, G.msg, mf, bb, f, VW, settings.lang])
+func touch_sig() -> String:
+	var p = G.player
+	return str([touch.jump, touch.shoot, touch.roll, touch.grenade, touch.knife, touch.swap, int(touch.jx * 30), int(touch.jy * 30), touch.joyId, int(touch.jbx), int(touch.jby), p.grenades, p.weapon, VW, settings.controls, using_touch])
 
 # ================================================================ menus: build (update) + draw
 func on_off(v) -> String: return L("on") if v else L("off")
@@ -403,7 +432,17 @@ func _process(delta: float) -> void:
 	if tiles_node:
 		tiles_node.visible = world_visible()
 		tiles_node.transform = world_xf
-	for l in layers: l.queue_redraw()
+	if fg_node:
+		fg_node.visible = world_visible()
+		if G.lv != null: fg_node.position = Vector2(-fposmod(G.cam * ZOOM * 1.35, 1600.0), 0)
+	for l in layers:
+		var li: int = l.idx
+		if (li == 6 or li == 7) and G.scene == "play":
+			var sg := hud_sig() if li == 6 else touch_sig()
+			if sg == l.sig: continue
+			l.sig = sg
+		else: l.sig = ""
+		l.queue_redraw()
 	taps = []
 	downs = []
 	pressed_once.clear()
@@ -412,6 +451,17 @@ func _process(delta: float) -> void:
 func draw_layer(ci: CanvasItem, idx: int) -> void:
 	if idx == 100:
 		if G.lv != null: draw_tiles_static(ci)
+		return
+	if idx == 101:
+		draw_fg_static(ci)
+		return
+	if idx == 8:
+		begin_canvas(ci)
+		if world_visible(): draw_screen_fx()
+		return
+	if idx == 7:
+		begin_canvas(ci)
+		if G.scene == "play" and using_touch: draw_touch_controls(touch_layout())
 		return
 	begin_canvas(ci)
 	if world_visible():

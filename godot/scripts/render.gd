@@ -114,16 +114,16 @@ func draw_pits() -> void:
 	var ctop := hx("#ffd04a") if lava else hx("#9fe8ff")
 	var cmid := hx("#ff6a10") if lava else hx("#2a7ad0")
 	var cbot := hx("#8a1a00") if lava else hx("#0a1a50")
-	var xs: Array = []
+	var xs_list: Array = []
 	var x := 0.0
 	while x <= W + 24:
-		xs.push_back(x0 + x)
+		xs_list.push_back(x0 + x)
 		x += 24
-	for xx in xs:
+	for xx in xs_list:
 		pts.push_back(Vector2(xx, y0 + sin(xx * 0.03 + G.t * 2) * 4))
 		cols.push_back(ctop)
-	for i in range(xs.size() - 1, -1, -1):
-		pts.push_back(Vector2(xs[i], y0 + 10))
+	for i in range(xs_list.size() - 1, -1, -1):
+		pts.push_back(Vector2(xs_list[i], y0 + 10))
 		cols.push_back(cmid)
 	for i in cols.size(): cols[i] = al(cols[i])
 	cv.draw_polygon(pts, cols)
@@ -293,19 +293,19 @@ func draw_enemy(e, add: bool) -> void:
 		return
 	var tex: Texture2D = TEX.get("e_" + e.spr, null)
 	if tex == null: return
-	var tr := enemy_xf(e)
+	var exf := enemy_xf(e)
 	var w: float = e.dw
-	var h: float = e.dh * tr[2]
+	var h: float = e.dh * exf[2]
 	xsave()
 	if e.dead: _alpha *= clampf((5 - e.deadT) / 1.5, 0, 1)
 	xt(e.x, e.y)
-	xr(tr[0])
+	xr(exf[0])
 	xs(e.dir * e.face, 1)
 	if not add:
-		img(tex, -w / 2, -h + tr[1], w, h)
-		if e.slowT > 0: img(tex, -w / 2, -h + tr[1], w, h, Color(0.5, 0.8, 1.0, 0.45))
+		img(tex, -w / 2, -h + exf[1], w, h)
+		if e.slowT > 0: img(tex, -w / 2, -h + exf[1], w, h, Color(0.5, 0.8, 1.0, 0.45))
 	else:
-		if e.flash > 0: img(tex, -w / 2, -h + tr[1], w, h, Color(1, 1, 1, 0.65))
+		if e.flash > 0: img(tex, -w / 2, -h + exf[1], w, h, Color(1, 1, 1, 0.65))
 		if e.ai == "shield" and not e.dead: img(GLOW_BLUE, w * 0.05, -h * 0.8, w * 0.7, h * 0.6, Color(1, 1, 1, 0.15 + sin(e.t * 5) * 0.08))
 	xrestore()
 func draw_enemy_top(e) -> void:
@@ -427,18 +427,20 @@ func draw_laser(p) -> void:
 	var ca := cos(p.aimA)
 	var sa := sin(p.aimA)
 	var lv = G.lv
+	var near: Array = []
+	for e in lv.enemies:
+		if not e.dead and e.active and absf(e.x - m.x) < 760: near.push_back(box(e))
 	var L2 := 0.0
 	var hit := false
 	while L2 < 720 and not hit:
 		var x: float = m.x + ca * L2
 		var y: float = m.y + sa * L2
 		if solid_at(lv, x, y): break
-		for e in lv.enemies:
-			if e.dead or not e.active: continue
-			if box(e).has_point(Vector2(x, y)):
+		for bx in near:
+			if bx.has_point(Vector2(x, y)):
 				hit = true
 				break
-		if not hit: L2 += 8
+		if not hit: L2 += 10
 	var x1: float = m.x + ca * L2
 	var y1: float = m.y + sa * L2
 	line(m.x, m.y, x1, y1, Color(1, 0.12, 0.16, 0.4), 1.4)
@@ -659,7 +661,6 @@ func draw_hud() -> void:
 		var y := VH - 34
 		text(boss_name(b.kind), VW / 2, y - 15, 16, hx("#ff9aa8"), "center", {"stroke": Color.BLACK, "strokeW": 4})
 		rrect(x - 3, y - 3, w + 6, 18, 6, Color(0, 0, 0, 0.65))
-		G.bossBar = lerpf(G.bossBar, maxf(0.0, b.hp) / b.maxHp, 0.1)
 		rrect(x, y, w * G.bossBar, 12, 5, hx("#b3122a"))
 	if G.msgT > 0 and G.msg != "": text(G.msg, VW / 2, 104, 24, Color.WHITE, "center", {"stroke": Color.BLACK, "strokeW": 5, "glow": hx("#ff2040"), "blur": 10, "alpha": clampf(G.msgT * 2, 0, 1)})
 	var lay := touch_layout()
@@ -668,7 +669,6 @@ func draw_hud() -> void:
 	ring(pz.x, pz.y, pz.r, rgba(220, 40, 60, 0.7), 2)
 	rect(pz.x - 8, pz.y - 10, 5, 20, Color.WHITE)
 	rect(pz.x + 3, pz.y - 10, 5, 20, Color.WHITE)
-	if using_touch: draw_touch_controls(lay)
 func draw_btn(b: Dictionary, on: bool) -> void:
 	circle(b.x, b.y, b.r, rgba(180, 20, 40, 0.48) if on else rgba(10, 5, 20, 0.16))
 	ring(b.x, b.y, b.r, hx("#ff5468", 0.8) if on else Color(1, 1, 1, 0.18), 3)
@@ -715,16 +715,13 @@ func draw_touch_controls(lay: Dictionary) -> void:
 	draw_btn(b, touch.swap)
 	polyline(PackedVector2Array([Vector2(b.x - 12, b.y - 5), Vector2(b.x + 12, b.y - 5), Vector2(b.x + 6, b.y - 11)]), wh, 3)
 	polyline(PackedVector2Array([Vector2(b.x + 12, b.y + 5), Vector2(b.x - 12, b.y + 5), Vector2(b.x - 6, b.y + 11)]), wh, 3)
-func draw_foreground() -> void:
-	var off := -fposmod(G.cam * ZOOM * 1.35, 1600.0)
-	var x := off
+# static foreground strip (drawn once, moved by its node position)
+func draw_fg_static(ci: CanvasItem) -> void:
+	begin_canvas(ci)
 	var c := Color(0.016, 0.008, 0.03, 0.9)
-	while x < VW:
-		xsave()
-		xt(x, 0)
+	for k in 3:
+		set_xf(Transform2D(0.0, Vector2(k * 1600.0, 0)))
 		for pts in fg_pts: poly(pts, c)
-		xrestore()
-		x += 1600.0
 func draw_screen_fx() -> void:
 	img(VIG, -VW * 0.25, -VH * 0.45, VW * 1.5, VH * 1.9)
 	if G.hurtFlash > 0: rect(0, 0, VW, VH, Color(0.78, 0, 0.08, G.hurtFlash * 0.5))
@@ -778,6 +775,3 @@ func draw_world_layer(idx: int) -> void:
 			draw_shadows()
 			draw_fx()
 			for e in G.lv.enemies: draw_enemy_top(e)
-			screen_begin()
-			draw_foreground()
-			draw_screen_fx()
